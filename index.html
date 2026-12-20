@@ -184,6 +184,7 @@ const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
 // Araç (GT3): A=ön aks mesafesi, B=arka aks, L=dingil mesafesi
 const A=1.32,B=1.43,L=A+B,M=1300,IZ=2000,H=.42,WR=.34,MAXRPM=8400,IDLE=1200,BRK=24000;
+const TRAIL=.15,TRAILR=.08; // fren+direksiyon birlikteyken ön aksa yanal tutuş payı / arkaya dönüş yardımı (0 = eski davranış)
 const GR=[-3.2,3.15,2.28,1.75,1.40,1.15,.96],FD=3.72;
 const P={x:0,y:0,z:0,yaw:0,u:0,v:0,r:0,rpm:IDLE,gear:1,shift:0,ax:0,ay:0,pitchG:0,rollG:0,bp:0,br:0,steer:0,kmh:0,idx:0,surf:0,df:0,tcs:false,abs:false,slipAng:0,camYaw:0};
 
@@ -338,24 +339,60 @@ let raceLine;
  dm.scale.set(1,1,1);
  for(const key in cells){const c=cells[key];instChunk(trg,tm,c.t,null,8,true);instChunk(lvg,lmat,c.l,c.c,8,true)}})();
 
-// ---------- GT3 ARAÇ MODELİ ----------
+// ---------- F1 ARAÇ MODELİ ----------
 const carRoot=new THREE.Group(),body=new THREE.Group(),wheels=[];carRoot.rotation.order='YXZ';carRoot.add(body);scene.add(carRoot);
 let bl1,bl2;
-function box(w,h,d,m,x,y,z,c){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=!!c;body.add(o);return o}
-(function(){
+// F1 aracı üretir (burun -z yönünde). lite=true: rakip arabalar için sade model, gölge düşürmez.
+function buildF1(parent,cMain,cAcc,cTeal,lite){
  const S=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
- const bm=S(C.body,.25,.2),am=S(C.acc,.3,.1),a2=S(C.acc2,.3,.1),dk=S(C.dark,.7,.2),gm=S(0x222933,.1,.8);
- box(2.02,.56,4.55,bm,0,.52,0,1);box(.45,.58,4.58,am,0,.52,0);box(1.58,.46,2.05,gm,0,.96,-.15,1);box(1.48,.08,1.35,a2,0,1.21,-.1);
- box(2.12,.07,.65,dk,0,.22,-2.25,1);box(1.85,.22,.35,dk,0,.28,2.22);
- box(2.15,.06,.42,am,0,1.28,2.15,1).rotation.x=.12;
- [-.65,.65].forEach(x=>box(.06,.55,.28,dk,x,.98,2.08));[-1.07,1.07].forEach(x=>box(.05,.35,.52,dk,x,1.28,2.15));
- const hm=new THREE.MeshBasicMaterial({color:0xfffce0});[-.72,.72].forEach(x=>box(.38,.12,.1,hm,x,.58,-2.26));
- bl1=box(.5,.11,.08,new THREE.MeshBasicMaterial({color:0x7a1c1c}),-.68,.62,2.27);bl2=box(.5,.11,.08,new THREE.MeshBasicMaterial({color:0x7a1c1c}),.68,.62,2.27);
- const wg=new THREE.CylinderGeometry(.34,.34,.32,18).rotateZ(Math.PI/2),rg=new THREE.CylinderGeometry(.21,.21,.34,10).rotateZ(Math.PI/2),sg=new THREE.BoxGeometry(.36,.05,.4);
- const tm=S(0x1f2329,.9,0),rm=S(0xd9d4cc,.3,.6);
- [[-1,-A,1],[1,-A,1],[-1.02,B,0],[1.02,B,0]].forEach(([x,z,f])=>{
+ const mm=S(cMain,.3,.15),ma=S(cAcc,.35,.1),mt=S(cTeal,.35,.1),dk=S(C.dark,.6,.25);
+ const cast=!lite;
+ const bx=(w,h,d,m,x,y,z,c)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast&&!!c;parent.add(o);return o};
+ // burun konisi
+ const ng=new THREE.CylinderGeometry(.07,.2,1.6,10).rotateX(-Math.PI/2);ng.scale(1,.7,1);
+ const nose=new THREE.Mesh(ng,mm);nose.position.set(0,.3,-1.9);nose.castShadow=cast;parent.add(nose);
+ // gövde
+ bx(.62,.32,1.5,mm,0,.38,-.2,1);                                   // monokok
+ bx(.36,.07,.6,dk,0,.56,-.4);                                      // kokpit boşluğu
+ const hm=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),mt);hm.position.set(0,.62,-.3);parent.add(hm); // kask
+ bx(.42,.3,1.4,mm,-.52,.3,.3,1);bx(.42,.3,1.4,mm,.52,.3,.3,1);    // yan kanallar
+ bx(.5,.36,1.4,mm,0,.42,.95,1);                                    // motor kapağı
+ bx(.22,.2,.7,mm,0,.3,1.85,1);                                     // arka gövde
+ bx(.26,.42,.45,mm,0,.75,.2,1);                                    // hava kutusu
+ // ön kanat
+ bx(2.0,.04,.42,mt,0,.1,-2.72,1);bx(1.7,.03,.22,mm,0,.2,-2.62,1);
+ bx(.04,.22,.55,ma,-1.0,.17,-2.68);bx(.04,.22,.55,ma,1.0,.17,-2.68);
+ // arka kanat
+ bx(1.1,.05,.42,ma,0,.93,2.0,1);bx(1.1,.04,.26,mt,0,1.05,2.04,1);
+ bx(.08,.55,.14,dk,0,.65,1.9);
+ bx(.04,.5,.6,ma,-.56,.88,2.0);bx(.04,.5,.6,ma,.56,.88,2.0);
+ bx(.9,.04,.3,dk,0,.2,2.15);                                       // difüzör
+ const lm=new THREE.MeshBasicMaterial({color:0x7a1c1c});           // stop lambaları
+ const l1=bx(.06,.16,.05,lm,-.56,.65,2.32),l2=bx(.06,.16,.05,lm,.56,.65,2.32);
+ if(!lite){
+  bx(.2,.02,1.2,ma,0,.605,.95);                                    // motor kapağı şeridi
+  bx(.34,.2,.05,dk,-.52,.34,-.4);bx(.34,.2,.05,dk,.52,.34,-.4);   // yan hava girişleri
+  bx(.18,.2,.05,dk,0,.85,-.03);                                    // motor hava girişi
+  // halo
+  bx(.04,.04,.95,dk,-.21,.74,-.33);bx(.04,.04,.95,dk,.21,.74,-.33);
+  bx(.44,.04,.04,dk,0,.74,-.8);bx(.05,.22,.05,dk,0,.64,-.8);
+  // kanat ayakları ve süspansiyon kolları
+  bx(.05,.13,.1,dk,-.1,.185,-2.55);bx(.05,.13,.1,dk,.1,.185,-2.55);
+  [-1,1].forEach(sd=>{
+   bx(.4,.03,.04,dk,sd*.5,.28,-A-.1);bx(.4,.03,.04,dk,sd*.5,.2,-A+.1);
+   bx(.46,.03,.04,dk,sd*.55,.3,B-.1);bx(.46,.03,.04,dk,sd*.55,.22,B+.1)})}
+ // tekerlekler (ön: dar, arka: geniş)
+ const tm=S(0x1f2329,.9,0),rm=S(0xd9d4cc,.3,.6),ws=[];
+ [[-.82,-A,1,.34],[.82,-A,1,.34],[-.84,B,0,.44],[.84,B,0,.44]].forEach(([x,z,f,w])=>{
   const st=new THREE.Group(),sp=new THREE.Group();st.position.set(x,.34,z);
-  const t=new THREE.Mesh(wg,tm);t.castShadow=true;sp.add(t,new THREE.Mesh(rg,rm),new THREE.Mesh(sg,dk));st.add(sp);body.add(st);wheels.push({st,sp,f})})})();
+  const t=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,w,lite?12:20).rotateZ(Math.PI/2),tm);t.castShadow=cast;
+  const r=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,w+.02,lite?8:12).rotateZ(Math.PI/2),rm);
+  sp.add(t,r);if(!lite)sp.add(new THREE.Mesh(new THREE.BoxGeometry(w+.03,.05,.4),dk));
+  st.add(sp);parent.add(st);ws.push({st,sp,f})});
+ return {wheels:ws,lights:[l1,l2]}}
+(function(){
+ const F=buildF1(body,C.body,C.acc,C.acc2,false);
+ F.wheels.forEach(w=>wheels.push(w));bl1=F.lights[0];bl2=F.lights[1]})();
 
 // Arabanın altında yumuşak temas gölgesi
 (function(){
@@ -363,7 +400,7 @@ function box(w,h,d,m,x,y,z,c){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d
  x.translate(32,64);x.scale(1,2);const g=x.createRadialGradient(0,0,2,0,0,30);
  g.addColorStop(0,'rgba(20,25,35,.55)');g.addColorStop(.6,'rgba(20,25,35,.25)');g.addColorStop(1,'rgba(20,25,35,0)');
  x.fillStyle=g;x.fillRect(-32,-32,64,64);
- const m=new THREE.Mesh(new THREE.PlaneGeometry(3.1,6).rotateX(-Math.PI/2),
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(2.8,6.2).rotateX(-Math.PI/2),
   new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4}));
  m.position.y=.07;m.renderOrder=1;carRoot.add(m)})();
 
@@ -429,6 +466,7 @@ function physics(dt){
  P.steer+=(inp.steer*lock-P.steer)*Math.min(1,dt*(inp.steer?5:8));
 
  const mu=[1.6,1.35,.55][P.surf],crr=[.014,.03,.12][P.surf],sinP=Math.sin(P.pitchG),sinR=Math.sin(P.rollG);
+ const tb=Math.min(1,Math.abs(P.steer)/Math.max(lock,.02))*Math.min(1,brk); // 0..1: ne kadar fren + direksiyon birlikte
  const n=6,h=dt/n;P.tcs=false;P.abs=false;let sl=0;
  for(let k=0;k<n;k++){
   const u=P.u,v=P.v,r=P.r,sp=Math.hypot(u,v),sg=clamp(u/.5,-1,1);
@@ -446,7 +484,8 @@ function physics(dt){
   // frenler (ABS tekerlek kilitlenmesini sınırlar)
   let bf=brk*BRK*.72,br=brk*BRK*.28;
   if(br>.6*lr){br=.6*lr;if(G.abs)P.abs=true} // arka fren oransal valf: arka aks asla kilitlenmez, yanal tutuş korunur
-  if(G.abs&&bf>.88*lf){bf=.88*lf;P.abs=true}
+  const cf=(.88-TRAIL*tb)*lf; // virajda ön fren payı azalır, yanal tutuş geri kalır
+  if(G.abs&&bf>cf){bf=cf;P.abs=true}
   const fxf=-sg*Math.min(bf,lf);
   const dl=G.tcs?.8*lr:lr,fdc=clamp(Fd,-dl,dl);if(G.tcs&&thr>0&&Math.abs(Fd)>dl)P.tcs=true;
   const fxr=clamp(fdc-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
@@ -454,7 +493,7 @@ function physics(dt){
   const dd=P.steer,ue=Math.max(Math.abs(u),3),sn=u<0?-1:1;
   const af=Math.atan2(v-A*r,ue)-sn*dd,ar=Math.atan2(v+B*r,ue);sl=Math.max(sl,Math.abs(af),Math.abs(ar));
   const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(15*al_);
-  const fyf=fy(af,lf,fxf,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12);
+  const fyf=fy(af,lf,fxf,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);
   // toplam kuvvetler (gövde ekseni: x ileri, y sağ)
   const cd=Math.cos(dd),sd=Math.sin(dd),gx=-M*9.81*sinP,gy=-M*9.81*sinR;
   const Fx=fxf*cd-fyf*sd+fxr-.51*sp*u-crr*(Fzf+Fzr)*sg+gx;
@@ -506,7 +545,7 @@ function visuals(dt){
   const gy=surf(camera.position.x,camera.position.z,P.idx)+1.2;if(camera.position.y<gy)camera.position.y=gy;
   camera.lookAt(P.x+f[0]*6,P.y+1.2,P.z+f[1]*6)
  }else{
-  const o=G.cam===1?[1.25,-.3,1.15,-20]:[.65,-2.3,.6,-22];
+  const o=G.cam===1?[.92,-.15,.8,-20]:[.55,-2.2,.5,-22];
   camera.position.copy(carRoot.localToWorld(new THREE.Vector3(0,o[0],o[1])));camera.lookAt(carRoot.localToWorld(new THREE.Vector3(0,o[2],o[3])))}
  camera.fov=FOV+Math.min(16,P.kmh*.06);camera.updateProjectionMatrix();
  // güneş: ışık uzayında texel'e yapıştır (gölge titremesini önler)
@@ -545,7 +584,7 @@ addEventListener('keydown',e=>{
  if(!G.auto&&e.code==='KeyE'&&P.gear<6){P.gear++;P.shift=.18;pop()}
  if(!G.auto&&e.code==='KeyQ'&&P.gear>0){P.gear--;P.shift=.18;pop()}});
 addEventListener('keyup',e=>inp.keys[e.code]=false);
-function cycCam(){G.cam=(G.cam+1)%3;$('camL').textContent=['Takip','Kaput','Tampon'][G.cam]}
+function cycCam(){G.cam=(G.cam+1)%3;$('camL').textContent=['Takip','Kokpit','Burun'][G.cam]}
 function rst(){resetCar(P.idx);toast('Piste dönüldü')}
 function tog(id,fn){$(id).addEventListener('click',e=>fn(e.currentTarget))}
 $('rc').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
@@ -593,12 +632,7 @@ function tag(n,col){
  g.fillStyle='#'+col.toString(16).padStart(6,'0');g.beginPath();g.arc(32,32,28,0,6.3);g.fill();
  g.fillStyle='#fff';g.font='800 34px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(n,32,35);
  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,fog:false}));s.scale.set(1.7,1.7,1);s.renderOrder=9;return s}
-function ghost(col){
- const g=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:col,roughness:.3,metalness:.1}),d=new THREE.MeshStandardMaterial({color:0x2b303a,roughness:.7});
- const b=(w,h,l,mt,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mt);o.position.set(x,y,z);o.castShadow=true;g.add(o)};
- b(2.02,.56,4.55,m,0,.52,0);b(1.58,.46,2.05,new THREE.MeshStandardMaterial({color:0x222933,metalness:.8,roughness:.1}),0,.96,-.15);
- b(2.12,.07,.65,d,0,.22,-2.25);b(2.15,.06,.42,m,0,1.28,2.15);
- [[-1,-A],[1,-A],[-1.02,B],[1.02,B]].forEach(([x,z])=>b(.32,.68,.68,d,x,.34,z));return g}
+function ghost(col){const g=new THREE.Group();buildF1(g,col,0xf8f6f2,0x2b303a,true);return g}
 function grid(n){const k=n*3,i=(N-k)%N,nn=TN[i],o=n%2?-3:3;resetCar(i);P.x+=nn.x*o;P.z+=nn.z*o;G.prog=-k;G.lapTime=0}
 function joinRoom(code){MP.code=code;$('mp').style.display='block';connect()}
 function connect(){
