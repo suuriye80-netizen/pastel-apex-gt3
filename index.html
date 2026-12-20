@@ -65,6 +65,20 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
 .rm{display:flex;gap:6px;margin-bottom:12px}
 .rm input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font-size:20px;font-weight:800;text-align:center;letter-spacing:.3em;background:rgba(255,255,255,.8)}
 .rm button{border:0;border-radius:12px;padding:10px 14px;font-size:18px;cursor:pointer;background:#e2e8f0}
+/* Ayarlar penceresi */
+#set{inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(28,34,43,.35)}
+#set.open{display:flex}
+#set .pn{padding:20px;width:100%;max-width:340px;max-height:calc(100% - 8px);overflow-y:auto}
+#set h2{margin:0 0 2px;font-size:18px;font-weight:800}
+#set .sub{font-size:11px;color:#64748b;margin-bottom:12px;font-weight:600}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.opt{border:0;border-radius:12px;padding:9px 6px;font-weight:700;font-size:12px;cursor:pointer;background:#e2e8f0;color:#334155;text-align:center}
+.opt small{display:block;margin:2px 0 0;font-size:10px;color:#64748b;font-weight:600}
+.opt.on{background:#10b981;color:#fff}.opt.on small{color:#d1fae5}
+#set .cur{font-size:12px;font-weight:700;color:#334155;margin-bottom:12px}
+#set label{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#334155;margin:2px 0 6px}
+#fov{width:100%;accent-color:#10b981;margin:0 0 8px}
+#setx{width:100%;border:0;border-radius:12px;padding:11px;font-weight:800;font-size:14px;background:#1e293b;color:#fff;cursor:pointer}
 /* Mobil: mini harita ekranın üst ortasında */
 @media (pointer:coarse),(max-width:640px){
  #touch{display:flex}#ped{display:none}
@@ -97,6 +111,7 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
   <div class="rm"><input id="rc" maxlength="4" inputmode="numeric" placeholder="Oda no"><button id="rnd">🎲</button></div>
   <p style="margin:-6px 0 12px;font-size:11px">Aynı 4 haneli oda numarasını giren arkadaşlarınla birlikte yarışırsın. Boş bırakırsan tek başına sürersin.</p>
   <button id="go">PİSTE ÇIK</button>
+  <button id="bSet2" class="opt" style="margin-top:8px;width:100%;padding:10px">⚙ Ayarlar · Çözünürlük</button>
  </div>
 </div>
 
@@ -115,6 +130,7 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
   <button class="b line on" id="bLine">ÇİZGİ</button>
   <button class="b" id="bAud">🔊</button>
   <button class="b am" id="bRes">↺</button>
+  <button class="b" id="bSet">⚙</button>
  </div>
 </div>
 
@@ -145,6 +161,15 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
  <div class="grp"><button id="tL">◀</button><button id="tR">▶</button></div>
  <div class="grp"><div class="col2"><button class="gs" id="tGu">▲</button><button class="gs" id="tGd">▼</button></div><button id="tB" class="frn">FREN</button><button id="tG" class="gas">GAZ</button></div>
 </div>
+
+<div id="set" class="abs"><div class="g pn">
+ <h2>Ayarlar</h2><div class="sub">Çözünürlük (görüntü netliği)</div>
+ <div class="opts" id="opts"></div><div class="cur" id="cur"></div>
+ <label for="fov"><span>Görüş açısı (FOV)</span><span id="fovv">60°</span></label>
+ <input type="range" id="fov" min="50" max="100" step="1" value="60">
+ <button id="fovr" class="opt" style="width:100%;margin-bottom:12px">Varsayılana dön (60°)</button>
+ <button id="setx">Kapat</button>
+</div></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -201,9 +226,12 @@ const MOB=matchMedia('(pointer:coarse)').matches||innerWidth<640;
 const scene=new THREE.Scene();scene.background=new THREE.Color(C.sky);scene.fog=new THREE.FogExp2(C.fog,.0022);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,800);
 const renderer=new THREE.WebGLRenderer({antialias:!MOB,powerPreference:'high-performance'});
-let PR=Math.min(devicePixelRatio,MOB?1.5:2);const PRMAX=PR;
+let FOV=60;try{const fv=parseInt(localStorage.getItem('pa_fov'));if(fv>=50&&fv<=100)FOV=fv}catch(e){}
+let RES='auto';try{const sv=localStorage.getItem('pa_res');if(sv&&['auto','0.5','0.75','1','1.5','2'].includes(sv))RES=sv}catch(e){}
+const PRMAX=Math.min(devicePixelRatio,MOB?1.5:2);
+let PR=RES==='auto'?PRMAX:parseFloat(RES);
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(PR);
-function setPR(v){PR=v;renderer.setPixelRatio(v);renderer.setSize(innerWidth,innerHeight)}
+function setPR(v){PR=v;renderer.setPixelRatio(v);renderer.setSize(innerWidth,innerHeight);if(typeof syncSet==='function')syncSet()}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('cw').appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xf6f9fc,0x99b898,.95));
 
@@ -480,7 +508,7 @@ function visuals(dt){
  }else{
   const o=G.cam===1?[1.25,-.3,1.15,-20]:[.65,-2.3,.6,-22];
   camera.position.copy(carRoot.localToWorld(new THREE.Vector3(0,o[0],o[1])));camera.lookAt(carRoot.localToWorld(new THREE.Vector3(0,o[2],o[3])))}
- camera.fov=60+Math.min(16,P.kmh*.06);camera.updateProjectionMatrix();
+ camera.fov=FOV+Math.min(16,P.kmh*.06);camera.updateProjectionMatrix();
  // güneş: ışık uzayında texel'e yapıştır (gölge titremesini önler)
  const tx=2*SR/SH;SV.set(P.x,P.y,P.z).applyMatrix4(LMI);SV.x=Math.round(SV.x/tx)*tx;SV.y=Math.round(SV.y/tx)*tx;SV.applyMatrix4(LM);
  sun.target.position.copy(SV);sun.position.copy(SV).add(SUNOFF)}
@@ -529,6 +557,25 @@ tog('bAbs',b=>{G.abs=!G.abs;b.classList.toggle('on',G.abs);toast('ABS: '+(G.abs?
 tog('bGear',b=>{G.auto=!G.auto;b.textContent=G.auto?'OTO':'MAN';b.classList.toggle('on',G.auto);b.classList.toggle('man',!G.auto);toast('Şanzıman: '+(G.auto?'Otomatik':'Manuel (Q/E)'))});
 tog('bLine',b=>{G.line=!G.line;raceLine.visible=G.line;b.classList.toggle('on',G.line)});
 tog('bAud',b=>{G.audio=!G.audio;b.textContent=G.audio?'🔊':'🔇'});
+// ---------- AYARLAR (çözünürlük) ----------
+const RESOPT=[['auto','Otomatik',"FPS'e göre"],['0.5','Düşük','0.5×'],['0.75','Orta','0.75×'],['1','Yüksek','1×'],['1.5','Çok yüksek','1.5×'],['2','Ultra','2×']];
+const optsEl=$('opts');
+RESOPT.forEach(([v,t,sb])=>{const b=document.createElement('button');b.className='opt';b.dataset.v=v;b.innerHTML=t+'<small>'+sb+'</small>';b.onclick=()=>setRes(v);optsEl.appendChild(b)});
+function syncSet(){
+ [...optsEl.children].forEach(b=>b.classList.toggle('on',b.dataset.v===RES));
+ $('cur').textContent='Şu an: '+(+PR.toFixed(2))+'× · '+Math.round(innerWidth*PR)+'×'+Math.round(innerHeight*PR)+' piksel'}
+function setRes(v){
+ RES=v;try{localStorage.setItem('pa_res',v)}catch(e){}
+ setPR(v==='auto'?PRMAX:parseFloat(v));acc=nf=0;syncSet()}
+function openSet(o){$('set').classList.toggle('open',o);if(o)syncSet()}
+$('bSet').onclick=()=>openSet(true);$('bSet2').onclick=()=>openSet(true);$('setx').onclick=()=>openSet(false);
+$('set').addEventListener('click',e=>{if(e.target.id==='set')openSet(false)});
+addEventListener('keydown',e=>{if(e.code==='Escape')openSet(false)});
+const fovEl=$('fov');
+function showFov(){fovEl.value=FOV;$('fovv').textContent=FOV+'°'}
+function setFov(v){FOV=clamp(v,50,100);try{localStorage.setItem('pa_fov',FOV)}catch(e){}showFov()}
+fovEl.oninput=()=>setFov(+fovEl.value);$('fovr').onclick=()=>setFov(60);
+showFov();syncSet();
 function touch(id,k){const e=$(id);
  e.addEventListener('pointerdown',ev=>{ev.preventDefault();try{e.setPointerCapture(ev.pointerId)}catch(x){}inp.keys[k]=true;e.classList.add('p')});
  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>e.addEventListener(t,()=>{inp.keys[k]=false;e.classList.remove('p')}));
@@ -600,8 +647,8 @@ function loop(now){
  readInput(dt);physics(dt);mpUpdate(dt,now);visuals(dt);audio();
  if((fr++&1)===0)hud();                 // HUD 30 Hz
  renderer.render(scene,camera);
- acc+=dt;if(++nf===90){const avg=acc/90;acc=nf=0;   // dinamik çözünürlük
-  if(avg>.024&&PR>.8)setPR(Math.max(.8,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}
+ acc+=dt;if(++nf===90){const avg=acc/90;acc=nf=0;   // dinamik çözünürlük (yalnızca Otomatik)
+  if(RES==='auto'){if(avg>.024&&PR>.8)setPR(Math.max(.8,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}}
 requestAnimationFrame(loop);
 </script>
 </body>
