@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#cde4f5">
-<title>Pastel Apex GT3 - Dağ Pisti</title>
+<title>Pastel Apex GT3 - Nürburgring</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
@@ -101,7 +101,7 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
 <div id="start" class="abs">
  <div class="g card">
   <h1>PASTEL <span>APEX</span></h1>
-  <p>Dağlarla çevrili, inişli çıkışlı GT3 pisti. Gerçek lastik sürtünme dairesi, aerodinamik yere basma kuvveti, ağırlık transferi ve eğim fiziği.</p>
+  <p>Nürburgring Grand Prix pisti (gerçek plan, 1,6× büyütülmüş, ~8,2 km). F1 aracı: yüksek yere basma kuvveti ve keskin viraj tutuşu. Gerçek lastik sürtünme dairesi, aerodinamik yere basma kuvveti, ağırlık transferi ve eğim fiziği.</p>
   <div class="keys">
    <div><kbd>W / ↑</kbd> Gaz</div><div><kbd>S / ↓</kbd> Fren / Geri</div>
    <div><kbd>A / ←</kbd> Sola</div><div><kbd>D / →</kbd> Sağa</div>
@@ -177,15 +177,15 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 
 // ---------- SABİTLER ----------
-const TW=16,HW=8,LAPS=3,N=540,SC=1.35;
+const TW=14,HW=7,LAPS=3;
 const C={sky:0xcde4f5,fog:0xdcebf7,kA:0xf58a82,kB:0xf8f6f2,bar:0xe6e2d8,line:0x62d2a2,body:0xf5f0e8,acc:0xff8a80,acc2:0x76b4bd,dark:0x2b303a};
 const G={started:false,lap:1,lapTime:0,best:null,prog:0,cam:0,tcs:true,abs:true,auto:true,line:true,audio:true,done:false};
 const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
 // Araç (GT3): A=ön aks mesafesi, B=arka aks, L=dingil mesafesi
-const A=1.32,B=1.43,L=A+B,M=1300,IZ=2000,H=.42,WR=.34,MAXRPM=8400,IDLE=1200,BRK=24000;
+const A=1.5,B=1.25,L=A+B,M=800,IZ=1300,H=.28,WR=.34,MAXRPM=12000,IDLE=4000,LAUNCH=6500,BRK=44000,NG=8,TPK=450; // F1: hafif, alçak, çok yere basma
 const TRAIL=.15,TRAILR=.08; // fren+direksiyon birlikteyken ön aksa yanal tutuş payı / arkaya dönüş yardımı (0 = eski davranış)
-const GR=[-3.2,3.15,2.28,1.75,1.40,1.15,.96],FD=3.72;
+const GR=[-4.2,17,11.7,8.7,7.1,6.1,5.5,5.05,4.7],FD=1; // 8 vitesli sıralı şanzıman (toplam oranlar)
 const P={x:0,y:0,z:0,yaw:0,u:0,v:0,r:0,rpm:IDLE,gear:1,shift:0,ax:0,ay:0,pitchG:0,rollG:0,bp:0,br:0,steer:0,kmh:0,idx:0,surf:0,df:0,tcs:false,abs:false,slipAng:0,camYaw:0};
 
 // ---------- GÜRÜLTÜ (dağlar için) ----------
@@ -195,18 +195,37 @@ function vn(x,y){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-
 function fbm(x,y){let a=.5,s=0,f=1;for(let o=0;o<5;o++){s+=a*vn(x*f,y*f);f*=2.03;a*=.5}return s}
 function mount(x,z,d){return 28+220*Math.pow(fbm(x*.0045+11,z*.0045+7),2.4)+12*fbm(x*.02,z*.02)+.18*Math.max(0,d-90)}
 
-// ---------- PİST (3B eğri + yükseklik profili) ----------
-const cps=[[0,0],[0,-140],[35,-210],[120,-220],[190,-170],[210,-60],[150,10],[195,95],[140,175],[45,195],[-15,145],[-5,75]]
- .map(([x,z])=>new THREE.Vector3(x*SC,0,z*SC));
-const TP=new THREE.CatmullRomCurve3(cps,true,'catmullrom',.45).getSpacedPoints(N).slice(0,N);
-function elev(t){const a=6.283185*t;return 12*Math.sin(a+.6)+7*Math.sin(2*a+2.1)+3.5*Math.sin(3*a+4)+1.5*Math.sin(5*a)}
+// ---------- PİST: Nürburgring Grand Prix Strecke (gerçek orta çizgi, 5,1 km) ----------
+// Düzen: TUM racetrack-database (LGPL-3.0). Yükseklik profili yaklaşıktır.
+const SCL=1.6; // pist ölçeği: virajlar daha açık
+const NUR=[1.2,1.3,-13.2,15.1,-27.6,29,-42.1,42.9,-56.5,56.7,-70.9,70.6,-85.3,84.5,-99.6,98.4,-114,112.4,-128.4,126.2,-143,139.9,-157.9,153.3,-173.1,166.2,-188.8,178.7,-204.8,190.8,-221.1,202.3,-237.7,213.5,-254.7,224,-272.1,233.9,-289.2,244.5,-308.4,244.9,-316.3,228.2,-311.3,208.8,-304.9,189.9,-296.9,171.6,-287.2,154,-276.5,137.3,-266,120.1,-260.3,101.2,-261.8,81.4,-269.5,63,-282.7,48.1,-300.2,38.7,-319.9,35.5,-339.8,36.6,-359.7,39,-379.5,41.7,-399.2,45.1,-418.7,49.7,-437.7,55.9,-455.9,64.1,-471.9,76.1,-481.5,93.4,-478.6,112.5,-465.3,127.4,-447.3,135,-427.4,132.4,-407.5,132.5,-389.1,139.4,-381.5,157.4,-382.6,177.4,-385,197.3,-388,217.1,-391.2,236.8,-394.6,256.5,-398.3,276.2,-402.2,295.8,-406.3,315.4,-410.5,335,-414.6,354.5,-418.7,374.1,-424,393.4,-430.7,412.3,-437.5,431.1,-444.1,450,-450.6,468.9,-457,487.8,-463.6,506.7,-470.2,525.6,-477,544.4,-483.6,563.4,-488.7,582.6,-489.1,602.4,-483.4,621.8,-472.4,638.3,-457.3,651.2,-440.1,661.4,-422.2,670.3,-404.3,679.3,-386.7,688.8,-370.8,700.8,-362.3,718.4,-364.8,738.1,-375.6,754.6,-391.8,766.3,-409.5,775.4,-427.3,784.6,-445.1,793.7,-462.9,802.9,-480.6,812.3,-498,822.1,-515.2,832.3,-532.1,843,-548.7,854.2,-564.9,865.9,-580.8,878.1,-596.4,890.6,-611.6,903.6,-626.4,917.1,-640.7,931.1,-654.2,945.8,-667.2,961,-680,976.5,-692.7,991.9,-704.8,1007.8,-716.2,1024.2,-726.9,1041.1,-737.4,1058.2,-747.7,1075.3,-759.3,1091.6,-775.4,1102.8,-794.9,1102.4,-812.6,1093.3,-823.4,1076.8,-826.4,1057.3,-819.7,1038.5,-806.2,1024,-791.3,1010.7,-776.6,997.1,-762.1,983.4,-747.6,969.6,-733.1,955.8,-718.5,942,-704,928.3,-689.5,914.5,-674.9,900.8,-660.4,887,-645.9,873.3,-631.4,859.5,-616.9,845.7,-603.8,830.6,-595.7,812.3,-590.1,793.2,-587.9,773.3,-589.6,753.4,-594.7,734.1,-600.2,714.8,-603.5,695.1,-604.1,675.2,-601.4,655.4,-595.2,636.4,-588.5,617.5,-581.6,598.7,-574.8,579.9,-568,561.1,-561.2,542.3,-554.5,523.4,-547.9,504.5,-541.3,485.7,-534.7,466.8,-528.2,447.8,-521.6,428.9,-515.1,410,-508.5,391.1,-501.9,372.2,-495.3,353.3,-488.7,334.5,-482,315.6,-475.6,296.6,-473.3,277,-480.2,258.2,-495.7,246.2,-513.9,237.7,-532,229.3,-550.1,220.8,-568.3,212.3,-586.4,203.9,-604.5,195.5,-621.8,185.5,-634.1,170,-642.4,151.8,-644.3,132,-639.5,112.6,-629.3,95.7,-616.1,80.5,-602.8,65.5,-589.6,50.5,-576.4,35.5,-563.2,20.5,-550,5.4,-536.8,-9.6,-523.5,-24.6,-510.3,-39.7,-497.2,-54.7,-484,-69.8,-470.9,-84.9,-457.8,-100.1,-444.7,-115.2,-431.7,-130.3,-418.5,-145.4,-405,-160.2,-390.8,-174.2,-374.8,-186.2,-357.1,-195.2,-338.2,-201.7,-318.8,-206.9,-299.4,-211.4,-279.9,-215.9,-260.4,-220.4,-240.9,-225,-221.4,-229.6,-202,-234.2,-182.5,-238.8,-163,-243.4,-143.5,-248,-124.1,-252.6,-104.6,-257.1,-85.1,-261.7,-65.6,-266.3,-46.1,-270.9,-26.7,-275.5,-7.2,-280,12.3,-284.6,31.8,-289.2,51.3,-293.7,70.8,-298.3,89,-306,100.3,-322,106.7,-341.2,117.8,-357.2,134.6,-368.1,153.5,-374.9,172.9,-379.4,192.5,-383.5,212.1,-387.5,231.7,-391.3,251.3,-395.3,270.9,-399.5,290.5,-403.3,310.3,-403.6,326.8,-392.7,340.4,-378.1,347,-359.5,345,-339.7,335.2,-322.4,321.8,-307.6,307.6,-293.5,293.2,-279.7,278.8,-265.7,264.5,-251.7,250.2,-237.7,235.9,-223.7,221.6,-209.8,207.2,-195.9,192.8,-182,178.4,-168.1,163.9,-154.3,149.5,-140.4,135,-126.6,120.5,-112.8,106.1,-99,91.6,-85.1,77.1,-71.3,62.7,-57.5,48.2,-43.7,33.8,-29.8,19.3,-16,4.9,-2.2];
+const crv=new THREE.CatmullRomCurve3(Array.from({length:NUR.length/2},(_,i)=>new THREE.Vector3(NUR[2*i]*SCL,0,NUR[2*i+1]*SCL)),true,'centripetal');
+crv.arcLengthDivisions=6000;
+const N=Math.round(crv.getLength()/4); // ~4 m'de bir örnek
+const TP=crv.getSpacedPoints(N).slice(0,N);
+function elev(t){const a=6.283185*t;return 18*Math.sin(a+.6)+11*Math.sin(2*a+2.1)+7*Math.sin(3*a+4)+5*Math.sin(5*a)+3*Math.sin(9*a+1)}
 TP.forEach((p,i)=>p.y=elev(i/N));
 const TT=TP.map((_,i)=>{const a=TP[(i+1)%N],b=TP[(i+N-1)%N];return new THREE.Vector3(a.x-b.x,0,a.z-b.z).normalize()});
 const TN=TT.map(t=>new THREE.Vector3(-t.z,0,t.x)); // sağ normal
 
+// Hızlı en yakın örnek araması (iki seviyeli ızgara)
+function mkGrid(c){const g=new Map();TP.forEach((p,i)=>{const k=(Math.floor(p.x/c)+1024)*4096+Math.floor(p.z/c)+1024;let a=g.get(k);if(!a)g.set(k,a=[]);a.push(i)});return g}
+const GF=mkGrid(30),GCs=mkGrid(150);
+function gridNear(g,c,x,z,maxR){
+ const gx=Math.floor(x/c),gz=Math.floor(z/c);let bi=-1,bd=1e18;
+ for(let r=0;r<=maxR;r++){
+  for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+   if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+   const a=g.get((gx+i+1024)*4096+gz+j+1024);if(!a)continue;
+   for(let q=0;q<a.length;q++){const k=a[q],d=(x-TP[k].x)**2+(z-TP[k].z)**2;if(d<bd){bd=d;bi=k}}}
+  if(bi>=0&&bd<=(r*c)**2)break}
+ return bi}
 function nearIdx(x,z,hint){
  let bi=0,bd=1e18;
- if(hint===undefined){for(let i=0;i<N;i++){const d=(x-TP[i].x)**2+(z-TP[i].z)**2;if(d<bd){bd=d;bi=i}}}
+ if(hint===undefined){
+  bi=gridNear(GF,30,x,z,4);
+  if(bi<0||(x-TP[bi].x)**2+(z-TP[bi].z)**2>14400)bi=gridNear(GCs,150,x,z,16);
+  if(bi<0){for(let i=0;i<N;i++){const d=(x-TP[i].x)**2+(z-TP[i].z)**2;if(d<bd){bd=d;bi=i}}}}
  else for(let o=-25;o<=25;o++){const i=(hint+o+N)%N,d=(x-TP[i].x)**2+(z-TP[i].z)**2;if(d<bd){bd=d;bi=i}}
  return bi}
 // Pist boyunca interpolasyonlu yol yüksekliği + yanal mesafe (sağ pozitif)
@@ -244,11 +263,13 @@ sun.shadow.bias=-.0004;sun.shadow.normalBias=.5;
 scene.add(sun,sun.target);
 const SUNOFF=new THREE.Vector3(120,180,90),LM=new THREE.Matrix4().lookAt(SUNOFF,new THREE.Vector3(),new THREE.Vector3(0,1,0)),LMI=LM.clone().invert(),SV=new THREE.Vector3();
 
-let cx=0,cz=0;TP.forEach(p=>{cx+=p.x;cz+=p.z});cx/=N;cz/=N;
+let bx0=1e9,bx1=-1e9,bz0=1e9,bz1=-1e9;
+TP.forEach(p=>{bx0=Math.min(bx0,p.x);bx1=Math.max(bx1,p.x);bz0=Math.min(bz0,p.z);bz1=Math.max(bz1,p.z)});
+const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2,EXT=Math.max(bx1-bx0,bz1-bz0);
 
 // Arazi: 8x8 parçaya bölünmüş (her parça ayrı frustum culling alır). Yükseklikler bir kez grid'e hesaplanır.
 (function(){
- const S=256,SZ=1300,T=8,K=S/T,st=SZ/S,x0=cx-SZ/2,z0=cz-SZ/2,W=S+1;
+ const SZ=Math.ceil((EXT+700)/72)*72,S=SZ/9,T=8,K=S/T,st=9,x0=cx-SZ/2,z0=cz-SZ/2,W=S+1;
  const H=new Float32Array(W*W);
  for(let j=0;j<W;j++)for(let i=0;i<W;i++)H[j*W+i]=terrH(x0+i*st,z0+j*st);
  const hh=(i,j)=>H[clamp(j,0,S)*W+clamp(i,0,S)];
@@ -278,7 +299,7 @@ let cx=0,cz=0;TP.forEach(p=>{cx+=p.x;cz+=p.z});cx/=N;cz/=N;
   const b=Math.min(N,a+SEG),pos=[],uv=[],idx=[];
   for(let i=a;i<=b;i++){
    const k=i%N,p=TP[k],n=TN[k];
-   pos.push(p.x-n.x*HW,p.y+.04,p.z-n.z*HW,p.x+n.x*HW,p.y+.04,p.z+n.z*HW);uv.push(0,i*.19,1,i*.19);
+   pos.push(p.x-n.x*HW,p.y+.04,p.z-n.z*HW,p.x+n.x*HW,p.y+.04,p.z+n.z*HW);uv.push(0,i*.25,1,i*.25);
    if(i<b){const q=(i-a)*2;idx.push(q,q+1,q+2,q+1,q+3,q+2)}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
@@ -297,7 +318,7 @@ function instChunk(geo,mat,ms,cs,pad,cast){
  bb.getBoundingSphere(s);s.radius+=pad;g.boundingSphere=s;
  m.castShadow=!!cast;m.receiveShadow=true;scene.add(m);return m}
 (function(){
- const kg=new THREE.BoxGeometry(1.4,.14,3.3),bg=new THREE.BoxGeometry(.6,1.1,3.4);
+ const kg=new THREE.BoxGeometry(1.4,.14,4.2),bg=new THREE.BoxGeometry(.6,1.1,4.2);
  const kmat=new THREE.MeshLambertMaterial(),bmat=new THREE.MeshLambertMaterial({color:C.bar});
  const ca=new THREE.Color(C.kA),cb=new THREE.Color(C.kB),CH=30;
  for(let a=0;a<N;a+=CH){
@@ -319,18 +340,18 @@ function instChunk(geo,mat,ms,cs,pad,cast){
 // Çizgi: virajlarda iç tarafa kayan yarış çizgisi
 let raceLine;
 (function(){
- const off=TP.map((_,i)=>{const a=TT[i],b=TT[(i+8)%N];return clamp((a.x*b.z-a.z*b.x)*14,-5.5,5.5)});
+ const off=TP.map((_,i)=>{const a=TT[i],b=TT[(i+8)%N];return clamp((a.x*b.z-a.z*b.x)*17,-4.5,4.5)});
  const sm=off.map((_,i)=>{let s=0;for(let k=-15;k<=15;k++)s+=off[(i+k+N)%N];return s/31});
  const pts=TP.concat([TP[0]]).map((p,i)=>{const k=i%N;return new THREE.Vector3(p.x+TN[k].x*sm[k],p.y+.14,p.z+TN[k].z*sm[k])});
  raceLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:C.line}));scene.add(raceLine)})();
 
 // Ağaçlar (160x160'lık hücrelere bölünmüş instance parçaları)
 (function(){
- const T=160,cols=[0x8ec99b,0x9bd6a8,0xb8e0c2,0xf2b8b5].map(c=>new THREE.Color(c)),cells={};let k=0;
+ const T=700,cols=[0x8ec99b,0x9bd6a8,0xb8e0c2,0xf2b8b5].map(c=>new THREE.Color(c)),cells={};let k=0;
  const trg=new THREE.CylinderGeometry(.35,.5,2.5,6),lvg=new THREE.DodecahedronGeometry(1,0);
  const tm=new THREE.MeshLambertMaterial({color:0x9c826e}),lmat=new THREE.MeshLambertMaterial();
- for(let t=0;t<3000&&k<T;t++){
-  const x=cx+(Math.random()-.5)*1100,z=cz+(Math.random()-.5)*1100,f=info(x,z);
+ for(let t=0;t<40000&&k<T;t++){
+  const x=bx0-200+Math.random()*(bx1-bx0+400),z=bz0-200+Math.random()*(bz1-bz0+400),f=info(x,z);
   if(f.d<HW+16||f.d>230)continue;const h=terrH(x,z,f);if(h>55)continue;
   const s=.85+Math.random()*.6,r=(2.6+Math.random()*1.4)*s,key=Math.floor(x/160)+','+Math.floor(z/160);
   const c=cells[key]||(cells[key]={t:[],l:[],c:[]});
@@ -455,49 +476,51 @@ function physics(dt){
   else if(inp.brk>.05&&P.u<.8&&inp.thr<.05){P.gear=0;thr=inp.brk;brk=0}}
  let wr=Math.abs(P.u)/(2*Math.PI*WR)*60,wrpm=wr*Math.abs(GR[P.gear]*FD);
  if(G.auto&&P.gear>0&&P.shift<=0){
-  const up=wrpm>7900&&P.gear<6&&P.u>1,dn=P.gear>1&&(wrpm<3300||(thr>.9&&wrpm<5000&&wrpm*GR[P.gear-1]/GR[P.gear]<7300));
+  const up=wrpm>MAXRPM*.965&&P.gear<NG&&P.u>1,dn=P.gear>1&&(wrpm<MAXRPM*.55||(thr>.9&&wrpm<MAXRPM*.7&&wrpm*GR[P.gear-1]/GR[P.gear]<MAXRPM*.9));
   if(up){P.gear++;P.shift=.22;pop()}else if(dn){P.gear--;P.shift=.22;pop()}}
  P.shift=Math.max(0,P.shift-dt);
  const ratio=GR[P.gear]*FD;wrpm=wr*Math.abs(ratio);
- P.rpm+=(Math.min(MAXRPM,Math.max(wrpm,thr>0?3600:IDLE))-P.rpm)*Math.min(1,dt*14);
+ P.rpm+=(Math.min(MAXRPM,Math.max(wrpm,thr>0?LAUNCH:IDLE))-P.rpm)*Math.min(1,dt*14);
 
  // --- direksiyon: hıza duyarlı kilit açısı (+ = sağ)
- const ua=Math.abs(P.u),lock=.5/(1+(ua/12)**2)+.008;
- P.steer+=(inp.steer*lock-P.steer)*Math.min(1,dt*(inp.steer?5:8));
+ const ua=Math.abs(P.u),lock=.5/(1+(ua/16)**2)+.012;
+ P.steer+=(inp.steer*lock-P.steer)*Math.min(1,dt*(inp.steer?8:11));
 
- const mu=[1.6,1.35,.55][P.surf],crr=[.014,.03,.12][P.surf],sinP=Math.sin(P.pitchG),sinR=Math.sin(P.rollG);
+ const mu=[1.85,1.5,.5][P.surf],crr=[.014,.03,.12][P.surf],sinP=Math.sin(P.pitchG),sinR=Math.sin(P.rollG);
  const tb=Math.min(1,Math.abs(P.steer)/Math.max(lock,.02))*Math.min(1,brk); // 0..1: ne kadar fren + direksiyon birlikte
  const n=6,h=dt/n;P.tcs=false;P.abs=false;let sl=0;
  for(let k=0;k<n;k++){
   const u=P.u,v=P.v,r=P.r,sp=Math.hypot(u,v),sg=clamp(u/.5,-1,1);
   // aerodinamik yere basma kuvveti (0.5*rho*CL*A*v²) ve dinamik yükler (ağırlık transferi)
-  const df=1.8*sp*sp;P.df=df;
+  const df=3.2*sp*sp;P.df=df;
   const W=M*9.81*Math.cos(P.pitchG);
-  const Fzf=Math.max(500,W*B/L+df*.4-M*P.ax*H/L),Fzr=Math.max(500,W*A/L+df*.6+M*P.ax*H/L);
-  const mm=mu*(1-.08*Math.min(1,Math.abs(P.ay)/25)),lf=mm*Fzf,lr=mm*Fzr;
+  const Fzf=Math.max(500,W*B/L+df*.45-M*P.ax*H/L),Fzr=Math.max(500,W*A/L+df*.55+M*P.ax*H/L);
+  const mm=mu*(1-.08*Math.min(1,Math.abs(P.ay)/45))/(1+.1*df/W),lf=mm*Fzf,lr=mm*Fzr;
   // motor (tork eğrisi) + motor freni
-  const eng=Math.max(Math.abs(u)/(2*Math.PI*WR)*60*Math.abs(ratio),thr>0?3600:IDLE);
+  const eng=Math.max(Math.abs(u)/(2*Math.PI*WR)*60*Math.abs(ratio),thr>0?LAUNCH:IDLE);
   let Fd=0;
   if(P.shift<.1){
-   if(thr>0){const cv=eng<6200?.72+.28*clamp((eng-2000)/4200,0,1):1-.15*(eng-6200)/2300;Fd=eng>=MAXRPM-100?0:470*cv*thr*ratio*.9/WR}
-   else Fd=-sg*30*Math.abs(ratio)*.9/WR*Math.min(1,eng/6000)}
+   if(thr>0){const cv=eng<9500?.78+.22*clamp((eng-3500)/6000,0,1):1-.12*(eng-9500)/2500;Fd=eng>=MAXRPM-100?0:TPK*cv*thr*ratio*.9/WR}
+   else Fd=-sg*32*Math.abs(ratio)*.9/WR*Math.min(1,eng/9000)}
   // frenler (ABS tekerlek kilitlenmesini sınırlar)
   let bf=brk*BRK*.72,br=brk*BRK*.28;
   if(br>.6*lr){br=.6*lr;if(G.abs)P.abs=true} // arka fren oransal valf: arka aks asla kilitlenmez, yanal tutuş korunur
   const cf=(.88-TRAIL*tb)*lf; // virajda ön fren payı azalır, yanal tutuş geri kalır
   if(G.abs&&bf>cf){bf=cf;P.abs=true}
   const fxf=-sg*Math.min(bf,lf);
-  const dl=G.tcs?.8*lr:lr,fdc=clamp(Fd,-dl,dl);if(G.tcs&&thr>0&&Math.abs(Fd)>dl)P.tcs=true;
-  const fxr=clamp(fdc-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
-  // lastik yanal kuvveti (sürtünme dairesi: boyuna kuvvet yanal tutuşu azaltır)
+  // kayma açıları
   const dd=P.steer,ue=Math.max(Math.abs(u),3),sn=u<0?-1:1;
   const af=Math.atan2(v-A*r,ue)-sn*dd,ar=Math.atan2(v+B*r,ue);sl=Math.max(sl,Math.abs(af),Math.abs(ar));
-  const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(15*al_);
+  // TCS: arka aksın yanal tutuş ihtiyacı kadar pay bırakır (viraj çıkışında tam gazda arkanın kaçmasını önler)
+  const rho=Math.min(.9,Math.abs(Math.tanh(18*ar))),dl=G.tcs?lr*Math.sqrt(Math.max(.02,.72-rho*rho)):lr,fdc=clamp(Fd,-dl,dl);if(G.tcs&&thr>0&&Math.abs(Fd)>dl)P.tcs=true;
+  const fxr=clamp(fdc-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
+  // lastik yanal kuvveti (sürtünme dairesi: boyuna kuvvet yanal tutuşu azaltır)
+  const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(18*al_);
   const fyf=fy(af,lf,fxf,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);
   // toplam kuvvetler (gövde ekseni: x ileri, y sağ)
   const cd=Math.cos(dd),sd=Math.sin(dd),gx=-M*9.81*sinP,gy=-M*9.81*sinR;
-  const Fx=fxf*cd-fyf*sd+fxr-.51*sp*u-crr*(Fzf+Fzr)*sg+gx;
-  const Fy=fxf*sd+fyf*cd+fyr-.51*sp*v+gy;
+  const Fx=fxf*cd-fyf*sd+fxr-.66*sp*u-crr*(Fzf+Fzr)*sg+gx;
+  const Fy=fxf*sd+fyf*cd+fyr-.66*sp*v+gy;
   const Mz=-A*(fxf*sd+fyf*cd)+B*fyr; // + = sola dönüş
   let un=u+(Fx/M-v*r)*h;if(thr<.01&&u*un<0)un=0;
   P.v+=(Fy/M+u*r)*h;P.r+=Mz/IZ*h;P.r*=1-1.2*h;P.u=un;
@@ -529,7 +552,7 @@ function physics(dt){
 // ---------- GÖRÜNTÜ ----------
 const fwd=a=>[-Math.sin(a),-Math.cos(a)];
 function visuals(dt){
- P.bp+=(clamp(P.ax*.0022,-.05,.05)-P.bp)*Math.min(1,dt*9);P.br+=(clamp(-P.ay*.0035,-.07,.07)-P.br)*Math.min(1,dt*9);
+ P.bp+=(clamp(P.ax*.0009,-.03,.03)-P.bp)*Math.min(1,dt*9);P.br+=(clamp(-P.ay*.0009,-.035,.035)-P.br)*Math.min(1,dt*9);
  carRoot.position.set(P.x,P.y,P.z);carRoot.rotation.set(P.pitchG,P.yaw,P.rollG);
  body.rotation.set(P.bp,0,P.br);
  body.position.y=(P.surf===1&&P.kmh>15)?Math.sin(performance.now()*.08)*.035:body.position.y*.8;
@@ -557,7 +580,7 @@ const sl=$('sl');for(let i=0;i<8;i++)sl.appendChild(document.createElement('span
 const mini=$('mini').getContext('2d'),mbg=document.createElement('canvas');mbg.width=mbg.height=140;
 const MB=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;TP.forEach(p=>{a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.z);d=Math.max(d,p.z)});
  const s=112/Math.max(b-a,d-c);return {s,ox:70-(a+b)/2*s,oz:70-(c+d)/2*s}})();
-(function(){const g=mbg.getContext('2d');g.beginPath();TP.concat([TP[0]]).forEach((p,i)=>g[i?'lineTo':'moveTo'](p.x*MB.s+MB.ox,p.z*MB.s+MB.oz));g.strokeStyle='rgba(45,55,72,.4)';g.lineWidth=6;g.lineJoin='round';g.stroke()})();
+(function(){const g=mbg.getContext('2d');g.beginPath();TP.concat([TP[0]]).forEach((p,i)=>g[i?'lineTo':'moveTo'](p.x*MB.s+MB.ox,p.z*MB.s+MB.oz));g.strokeStyle='rgba(45,55,72,.4)';g.lineWidth=5;g.lineJoin='round';g.stroke()})();
 function fmt(t){if(t==null)return '--:--.---';const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor(t%1*1000);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(ms).padStart(3,'0')}
 // metni sadece değiştiğinde yaz (gereksiz DOM güncellemesini önler)
 const TX={};function setT(id,v){const o=TX[id]||(TX[id]={e:$(id),v:null});if(o.v!==v){o.v=v;o.e.textContent=v}}
@@ -581,7 +604,7 @@ addEventListener('keydown',e=>{
  inp.keys[e.code]=true;if(!G.started)return;
  if(e.code==='KeyC')cycCam();
  if(e.code==='KeyR')rst();
- if(!G.auto&&e.code==='KeyE'&&P.gear<6){P.gear++;P.shift=.18;pop()}
+ if(!G.auto&&e.code==='KeyE'&&P.gear<NG){P.gear++;P.shift=.18;pop()}
  if(!G.auto&&e.code==='KeyQ'&&P.gear>0){P.gear--;P.shift=.18;pop()}});
 addEventListener('keyup',e=>inp.keys[e.code]=false);
 function cycCam(){G.cam=(G.cam+1)%3;$('camL').textContent=['Takip','Kokpit','Burun'][G.cam]}
@@ -620,7 +643,7 @@ function touch(id,k){const e=$(id);
  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>e.addEventListener(t,()=>{inp.keys[k]=false;e.classList.remove('p')}));
  e.addEventListener('contextmenu',ev=>ev.preventDefault())}
 touch('tL','TouchLeft');touch('tR','TouchRight');touch('tG','TouchGas');touch('tB','TouchBrake');
-function sh(d){if(G.auto||!G.started)return;const g=P.gear+d;if(g<0||g>6)return;P.gear=g;P.shift=.18;pop()}
+function sh(d){if(G.auto||!G.started)return;const g=P.gear+d;if(g<0||g>NG)return;P.gear=g;P.shift=.18;pop()}
 $('tGu').onpointerdown=()=>sh(1);$('tGd').onpointerdown=()=>sh(-1);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 
