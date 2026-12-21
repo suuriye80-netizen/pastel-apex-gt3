@@ -1,0 +1,112 @@
+<style>
+#start{justify-content:flex-start;background:linear-gradient(90deg,rgba(205,228,245,.85),transparent 70%);backdrop-filter:none;-webkit-backdrop-filter:none}
+#start .card{max-width:380px;max-height:100%;overflow-y:auto;padding:18px;touch-action:pan-y}
+#start .card>p:first-of-type{display:none}
+.sec{display:flex;gap:6px;margin-bottom:10px}.sec .opt{flex:1}
+.sw{width:30px;height:30px;border-radius:50%;border:3px solid #fff;cursor:pointer}.sw.on{border-color:#1e293b}
+#set .pn{touch-action:pan-y}
+@media(orientation:portrait){#start{align-items:flex-end;background:none}.keys{display:none}}
+@media(max-height:560px),(pointer:coarse){.keys{display:none}}
+</style>
+<script>
+(function(){
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('pa_'+k));return v??d}catch(e){return d}},
+save=(k,v)=>{try{localStorage.setItem('pa_'+k,JSON.stringify(v))}catch(e){}};
+const CARS=[
+ {n:'F1',s:'Çok tutuşlu',M:800,IZ:1300,T:450,B:44000,FD:1},
+ {n:'GT3',s:'Dengeli',M:1100,IZ:1750,T:470,B:42000,FD:.9},
+ {n:'Sokak',s:'Sakin, kolay',M:1000,IZ:1450,T:300,B:32000,FD:.95}];
+const COL=[0xf5f0e8,0xff8a80,0x76b4bd,0xf6c177,0xb39ddb,0x2b303a];
+let car=load('car',0),col=load('col',0),CAP=load('cap',0);
+G.menu=true;
+
+// Aynı malzemeli parçaları tek mesh yap (çizim çağrısı azalır)
+function merge(g){
+ const by=new Map();
+ g.children.filter(o=>o.isMesh&&o.material.isMeshStandardMaterial).forEach(o=>{
+  o.updateMatrix();const q=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();q.applyMatrix4(o.matrix);
+  let e=by.get(o.material);if(!e)by.set(o.material,e={p:[],n:[],c:false});
+  for(const v of q.attributes.position.array)e.p.push(v);for(const v of q.attributes.normal.array)e.n.push(v);
+  e.c=e.c||o.castShadow;g.remove(o);o.geometry.dispose();q.dispose()});
+ by.forEach((e,m)=>{const q=new THREE.BufferGeometry();
+  q.setAttribute('position',new THREE.Float32BufferAttribute(e.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(e.n,3));
+  const o=new THREE.Mesh(q,m);o.castShadow=e.c;g.add(o)})}
+const F1=buildF1;
+buildF1=function(p,a,b,c,lite){const r=F1(p,a,b,c,lite);merge(p);return r};
+
+function closed(type,color){
+ const r=F1(body,color,C.acc,C.acc2,false);
+ body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
+ const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark),a=S(C.acc);
+ const bx=(w,h,l,mt,y,z,x=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mt);o.position.set(x,y,z);o.castShadow=true;body.add(o)};
+ const gt=type===1;
+ bx(1.3,.34,4.4,m,.4,-.1);
+ [-1,1].forEach(s=>{bx(.34,.2,1.1,m,.66,-A,s*.82);bx(.34,.2,1.1,m,.66,B,s*.82);bx(.3,.3,1.3,m,.36,-.12,s*.78)});
+ bx(1.34,.4,gt?1.7:2.1,d,.76,gt?.35:.55);bx(1.24,.08,gt?1.1:1.6,m,1,gt?.45:.65);
+ if(gt){bx(1.8,.06,.4,a,1.08,2.05);[-.5,.5].forEach(x=>bx(.06,.4,.12,d,.82,2,x));bx(1.8,.06,.35,d,.2,-2.35)}
+ r.lights.forEach((l,i)=>l.position.set(i?.45:-.45,.45,2.12));
+ merge(body);return r}
+function applyCar(){
+ const k=CARS[car];M=k.M;IZ=k.IZ;TPK=k.T;BRK=k.B;FD=k.FD;
+ body.clear();wheels.length=0;
+ const r=car?closed(car,COL[col]):buildF1(body,COL[col],C.acc,C.acc2,false);
+ wheels.push(...r.wheels);[bl1,bl2]=r.lights}
+
+function restart(){
+ G.lap=1;G.lapTime=0;G.prog=0;G.done=false;G.best=null;
+ if(MP.code&&MP.n)grid(MP.n);else resetCar(0)}
+
+// Menüdeyken fizik durur, kamera arabanın etrafında döner
+const ph=physics;physics=dt=>{if(!G.menu)ph(dt)};
+const vis=visuals;visuals=function(dt){vis(dt);if(!G.menu)return;
+ const t=performance.now()*.00025,wide=innerWidth>innerHeight;
+ camera.position.set(P.x+Math.sin(t)*7,P.y+2.6,P.z+Math.cos(t)*7);camera.lookAt(P.x,P.y+(wide?.6:-1.2),P.z);
+ if(wide)camera.rotateY(.28)};
+const au=audio;audio=function(){const s=G.started;if(G.menu)G.started=false;au();G.started=s};
+
+// Ayar grupları
+function group(parent,title,items,cur,pick){
+ const h=document.createElement('div');h.className='sub';h.textContent=title;
+ const w=document.createElement('div');w.className='sec';
+ items.forEach(([v,t])=>{const b=document.createElement('button');b.className='opt'+(v===cur?' on':'');b.textContent=t;
+  b.onclick=()=>{[...w.children].forEach(x=>x.classList.toggle('on',x===b));pick(v)};w.appendChild(b)});
+ parent.before(h,w);return w}
+const go=$('go'),end=$('setx');
+function view(d){camera.far=d;scene.fog.density=1.8/d;camera.updateProjectionMatrix();save('view',d)}
+function quality(q){
+ sun.castShadow=q>0;const s=q>1?2048:1024;
+ if(sun.shadow.mapSize.x!==s){sun.shadow.mapSize.set(s,s);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+ save('q',q)}
+group(end,'Görüş mesafesi',[[350,'Kısa'],[550,'Orta'],[800,'Uzak'],[1300,'Çok uzak']],load('view',MOB?550:800),view);
+group(end,'Gölgeler',[[0,'Kapalı'],[1,'Normal'],[2,'Yüksek']],load('q',MOB?1:2),quality);
+group(end,'FPS sınırı (30 pil tasarrufu sağlar)',[[30,'30'],[60,'60'],[0,'Sınırsız']],CAP,v=>{CAP=v;save('cap',v)});
+group(end,'Tur sayısı',[[1,'1'],[3,'3'],[5,'5'],[10,'10']],load('laps',3),v=>{LAPS=v;save('laps',v);$('lap').nextSibling.textContent='/'+v});
+[['bTcs','Çekiş kontrolü (TCS)'],['bAbs','ABS'],['bGear','Otomatik vites'],['bLine','Yarış çizgisi']].forEach(([id,t])=>{
+ const b=document.createElement('button');b.className='opt';b.style.cssText='width:100%;margin-bottom:6px';b.textContent=t;
+ const sync=()=>b.classList.toggle('on',$(id).classList.contains('on'));
+ b.onclick=()=>{$(id).click();sync()};sync();$(id).addEventListener('click',sync);end.before(b)});
+view(load('view',MOB?550:800));quality(load('q',MOB?1:2));LAPS=load('laps',3);$('lap').nextSibling.textContent='/'+LAPS;
+
+// Ana menü
+const rm=document.querySelector('.rm');
+group(rm,'Araç',CARS.map((k,i)=>[i,k.n+' · '+k.s]),car,v=>{car=v;save('car',v);applyCar();restart();go.textContent='PİSTE ÇIK'});
+const cw=group(rm,'Renk',COL.map((c,i)=>[i,'']),col,v=>{col=v;save('col',v);applyCar()});
+[...cw.children].forEach((b,i)=>{b.className='sw'+(i===col?' on':'');b.style.cssText='flex:none;background:#'+COL[i].toString(16).padStart(6,'0')});
+const first=go.onclick;
+go.onclick=()=>{
+ const c=$('rc').value;
+ if(!G.started){first();if(G.started)G.menu=false;return}
+ if(c&&c.length!==4){toast('Oda numarası 4 haneli olmalı');return}
+ G.menu=false;$('start').style.display='none';if(c&&!MP.code)joinRoom(c)};
+function menu(){G.menu=true;inp.keys={};$('start').style.display='flex';go.textContent='DEVAM ET';$('rc').disabled=$('rnd').disabled=!!MP.code}
+const mb=document.createElement('button');mb.className='b';mb.textContent='☰ Menü';mb.onclick=menu;$('btns').prepend(mb);
+addEventListener('keydown',e=>{if(e.code==='Escape'&&G.started&&!$('set').classList.contains('open'))G.menu?go.onclick():menu()},true);
+
+// Optimizasyon: sabit nesnelerin matrisi her karede yeniden hesaplanmaz
+scene.children.forEach(o=>{if(o!==carRoot&&o!==sun&&o!==sun.target){o.updateMatrix();o.matrixAutoUpdate=false}});
+const lp=loop;loop=function(now){
+ if(CAP&&now-last<1000/CAP-3){requestAnimationFrame(loop);return}
+ lp(now);if(CAP===30)acc=nf=0};
+applyCar();
+})();
+</script>

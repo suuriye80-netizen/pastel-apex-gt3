@@ -36,7 +36,7 @@ wss.on('connection', (ws, req) => {
     if (++ws.cnt > 60) return;               // saniyede en fazla 60 mesaj
     let m; try { m = JSON.parse(data); } catch (e) { return; }
     if (typeof m.x !== 'number' || typeof m.z !== 'number') return;
-    const out = JSON.stringify({ k: 's', id: ws.id, n: ws.n, x: m.x, y: +m.y || 0, z: m.z, yw: +m.yw || 0, pr: +m.pr || 0 });
+    const out = JSON.stringify({ k: 's', id: ws.id, n: ws.n, x: m.x, y: +m.y || 0, z: m.z, yw: +m.yw || 0, pr: +m.pr || 0, c: m.c | 0, cl: Number.isInteger(m.cl) ? m.cl : -1 });
     for (const c of room.values()) if (c !== ws && c.readyState === 1) c.send(out);
   });
   ws.on('close', () => {
