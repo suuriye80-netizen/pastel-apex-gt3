@@ -11,6 +11,28 @@ const server = http.createServer((req, res) => {
     res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     return;
   }
+  const server = http.createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  if (url === '/healthz') { res.end('ok'); return; }
+  if (url === '/' || url === '/index.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+    return;
+  }
+
+  // Model / statik JS dosyaları (dizin geçişine kapalı)
+  const fileName = path.basename(url);
+  if (/^[a-z0-9_-]+\.js$/i.test(fileName) && url === '/' + fileName) {
+    const filePath = path.join(__dirname, fileName);
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(fs.readFileSync(filePath));
+      return;
+    }
+  }
+
+  res.writeHead(404); res.end('Not found');
+});
   res.writeHead(404); res.end('Not found');
 });
 
