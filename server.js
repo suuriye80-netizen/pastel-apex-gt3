@@ -11,14 +11,6 @@ const server = http.createServer((req, res) => {
     res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     return;
   }
-  const server = http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
-  if (url === '/healthz') { res.end('ok'); return; }
-  if (url === '/' || url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
-    return;
-  }
 
   // Model / statik JS dosyaları (dizin geçişine kapalı)
   const fileName = path.basename(url);
@@ -31,8 +23,6 @@ const server = http.createServer((req, res) => {
     }
   }
 
-  res.writeHead(404); res.end('Not found');
-});
   res.writeHead(404); res.end('Not found');
 });
 
