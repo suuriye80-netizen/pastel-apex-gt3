@@ -104,8 +104,8 @@ addEventListener('keydown',e=>{if(e.code==='Escape'&&G.started&&!$('set').classL
 
 // Optimizasyon: sabit nesnelerin matrisi her karede yeniden hesaplanmaz
 scene.children.forEach(o=>{if(o!==carRoot&&o!==sun&&o!==sun.target){o.updateMatrix();o.matrixAutoUpdate=false}});
-const lp=loop;loop=function(now){
- if(CAP&&now-last<1000/CAP-3){requestAnimationFrame(loop);return}
+const lp=loop;let nx=0;loop=function(now){
+ if(CAP){if(now<nx-2){requestAnimationFrame(loop);return}nx=Math.max(nx+1000/CAP,now)}
  lp(now);if(CAP===30)acc=nf=0};
 applyCar();
 })();

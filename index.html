@@ -707,7 +707,7 @@ function loop(now){
  if((fr++&1)===0)hud();                 // HUD 30 Hz
  renderer.render(scene,camera);
  acc+=dt;if(++nf===90){const avg=acc/90;acc=nf=0;   // dinamik çözünürlük (yalnızca Otomatik)
-  if(RES==='auto'){if(avg>.024&&PR>.8)setPR(Math.max(.8,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}}
+  if(RES==='auto'){if(avg>.024&&PR>.6)setPR(Math.max(.6,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}}
 requestAnimationFrame(loop);
 </script>
 <style>
@@ -726,6 +726,7 @@ requestAnimationFrame(loop);
 <script src="ayar.js"></script>
 <script src="focus-model.js"></script>
 <script src="clio-model.js"></script>
+<script src="viraj-blur.js"></script>
 <script>
 (function(){
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('pa_'+k));return v??d}catch(e){return d}},
@@ -850,8 +851,8 @@ addEventListener('keydown',e=>{if(e.code==='Escape'&&G.started&&!$('set').classL
 
 // Optimizasyon: sabit nesnelerin matrisi her karede yeniden hesaplanmaz
 scene.children.forEach(o=>{if(o!==carRoot&&o!==sun&&o!==sun.target){o.updateMatrix();o.matrixAutoUpdate=false}});
-const lp=loop;loop=function(now){
- if(CAP&&now-last<1000/CAP-3){requestAnimationFrame(loop);return}
+const lp=loop;let nx=0;loop=function(now){
+ if(CAP){if(now<nx-2){requestAnimationFrame(loop);return}nx=Math.max(nx+1000/CAP,now)}
  lp(now);if(CAP===30)acc=nf=0};
 applyCar();resetCar(0);
 })();
