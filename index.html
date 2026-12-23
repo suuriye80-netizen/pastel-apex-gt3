@@ -184,7 +184,7 @@ const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
 // Araç (GT3): A=ön aks mesafesi, B=arka aks, L=dingil mesafesi
 let A=1.5,B=1.25,L=A+B,M=800,IZ=1300,H=.28,WR=.34,BRK=44000,TPK=450;
-let MAXRPM=12000,IDLE=4000,LAUNCH=6500,NG=8,FWD=false,DIESEL=false,MUK=1,DFK=3.2,DRAG=.66; // F1: hafif, alçak, çok yere basma
+let MAXRPM=12000,IDLE=4000,LAUNCH=6500,NG=8,FWD=false,AWD=false,DIESEL=false,MUK=1,DFK=3.2,DRAG=.66; // F1: hafif, alçak, çok yere basma
 const TRAIL=.15,TRAILR=.08;let SHT=.22; // fren+direksiyon birlikteyken ön aksa yanal tutuş payı / arkaya dönüş yardımı (0 = eski davranış); SHT = otomatik vites geçiş süresi
 let GR=[-4.2,17,11.7,8.7,7.1,6.1,5.5,5.05,4.7],FD=1; // 8 vitesli sıralı şanzıman (toplam oranlar)
 const P={x:0,y:0,z:0,yaw:0,u:0,v:0,r:0,rpm:IDLE,gear:1,shift:0,ax:0,ay:0,pitchG:0,rollG:0,bp:0,br:0,steer:0,kmh:0,idx:0,surf:0,df:0,tcs:false,abs:false,slipAng:0,camYaw:0};
@@ -513,8 +513,12 @@ function physics(dt){
   const dd=P.steer,ue=Math.max(Math.abs(u),3),sn=u<0?-1:1;
   const af=Math.atan2(v-A*r,ue)-sn*dd,ar=Math.atan2(v+B*r,ue);sl=Math.max(sl,Math.abs(af),Math.abs(ar));
   // TCS: arka aksın yanal tutuş ihtiyacı kadar pay bırakır (viraj çıkışında tam gazda arkanın kaçmasını önler)
-  const rho=Math.min(.9,Math.abs(Math.tanh(18*(FWD?af:ar)))),la=FWD?lf:lr,dl=G.tcs?la*Math.sqrt(Math.max(.02,.72-rho*rho)):la,fdc=clamp(Fd,-dl,dl);if(G.tcs&&thr>0&&Math.abs(Fd)>dl)P.tcs=true;
-  const fxt=clamp(fxf+(FWD?fdc:0),-lf,lf),fxr=clamp((FWD?0:fdc)-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
+  const rho=Math.min(.9,Math.abs(Math.tanh(18*(FWD?af:ar)))),la=FWD?lf:lr,dl=G.tcs?la*Math.sqrt(Math.max(.02,.72-rho*rho)):la;
+  // çekiş dağılımı: sf = ön aksa giden pay. 4Motion (AWD) torku aks yüklerine göre paylaştırır
+  const sf=AWD?Fzf/(Fzf+Fzr):FWD?1:0,tl=(l,a)=>G.tcs?l*Math.sqrt(Math.max(.02,.72-Math.tanh(18*a)**2*.81)):l;
+  const dlf=AWD?tl(lf,af):dl,dlr=AWD?tl(lr,ar):dl,fdf=clamp(Fd*sf,-dlf,dlf),fdr=clamp(Fd*(1-sf),-dlr,dlr);
+  if(G.tcs&&thr>0&&(Math.abs(Fd*sf)>dlf||Math.abs(Fd*(1-sf))>dlr))P.tcs=true;
+  const fxt=clamp(fxf+fdf,-lf,lf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
   // lastik yanal kuvveti (sürtünme dairesi: boyuna kuvvet yanal tutuşu azaltır)
   const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(18*al_);
   const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);
@@ -727,6 +731,7 @@ requestAnimationFrame(loop);
 <script src="focus-model.js"></script>
 <script src="clio-model.js"></script>
 <script src="elantra-model.js"></script>
+<script src="passat-model.js"></script>
 <script src="viraj-blur.js"></script>
 <script>
 (function(){
@@ -738,7 +743,8 @@ const CARS=[
  {n:'Sokak',s:'Sakin, kolay',M:1000,IZ:1450,T:300,B:32000,FD:.95},
  {n:'Sedan 1.6 Dizel',s:'6 ileri, önden çekiş',M:1350,IZ:2200,T:270,B:30000,FD:1,R:4500,I:850,L:1800,NG:6,FWD:true,D:true,MU:.58,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
  {n:'Clio IV GT',s:'Çevik hatchback, önden çekiş',M:1200,IZ:1700,T:290,B:31000,FD:1,R:6500,I:900,L:2500,NG:6,FWD:true,D:false,MU:.6,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
- {n:'Elantra 1.6 CRDi DCT',s:'7 ileri DCT, önden çekiş',M:1390,IZ:2250,T:300,B:31000,FD:1,R:4600,I:850,L:1800,NG:7,FWD:true,D:true,MU:.58,DF:0,DR:.4,A:1.375,B2:1.319,SH:.08,GR:[-13.5,14.5,9.3,6.3,4.75,3.75,3.05,2.57]}];
+ {n:'Elantra 1.6 CRDi DCT',s:'7 ileri DCT, önden çekiş',M:1390,IZ:2250,T:300,B:31000,FD:1,R:4600,I:850,L:1800,NG:7,FWD:true,D:true,MU:.58,DF:0,DR:.4,A:1.375,B2:1.319,SH:.08,GR:[-13.5,14.5,9.3,6.3,4.75,3.75,3.05,2.57]},
+ {n:'Passat 2.0 TDI DSG 4Motion',s:'200 HP, 7 ileri DSG, dört çeker',M:1700,IZ:2900,T:362,B:39000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,DF:0,DR:.28,A:1.294,B2:1.506,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]}];
 const GR0=GR.slice();
 const COL=[0xf5f0e8,0xff8a80,0x76b4bd,0xf6c177,0xb39ddb,0x2b303a];
 let car=load('car',0),col=load('col',0),CAP=load('cap',0);
@@ -778,7 +784,7 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
- if(type>=3)return sedan([FM,CM,EM][type-3],color,body,lite);
+ if(type>=3)return sedan([FM,CM,EM,PM][type-3],color,body,lite);
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
  const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark),a=S(C.acc);
@@ -792,7 +798,7 @@ function closed(type,color,body,lite){
  merge(body);return r}
 function applyCar(){
  G.car=car;G.col=col;const k=CARS[car];M=k.M;IZ=k.IZ;TPK=k.T;BRK=k.B;FD=k.FD;
- MAXRPM=k.R||12000;IDLE=k.I||4000;LAUNCH=k.L||6500;NG=k.NG||8;FWD=!!k.FWD;DIESEL=!!k.D;MUK=k.MU||1;DFK=k.DF??3.2;DRAG=k.DR??.66;GR=k.GR||GR0;
+ MAXRPM=k.R||12000;IDLE=k.I||4000;LAUNCH=k.L||6500;NG=k.NG||8;FWD=!!k.FWD;AWD=!!k.AWD;DIESEL=!!k.D;MUK=k.MU||1;DFK=k.DF??3.2;DRAG=k.DR??.66;GR=k.GR||GR0;
  A=k.A||1.5;B=k.B2||1.25;L=A+B;SHT=k.SH||.22;P.gear=1;P.rpm=IDLE;
  body.clear();wheels.length=0;
  const r=car?closed(car,COL[col],body,false):buildF1(body,COL[col],C.acc,C.acc2,false);
