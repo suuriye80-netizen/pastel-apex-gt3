@@ -19,13 +19,13 @@ physics=patch(physics,[
  ['W*B/L+df*.45-M*P.ax*H/L',`W*B/L+df*.45-M*P.ax*H/L/${SPD}`],
  ['W*A/L+df*.55+M*P.ax*H/L',`W*A/L+df*.55+M*P.ax*H/L/${SPD}`],
  ['let bf=brk*BRK*.72,br=brk*BRK*.28;',`let bf=brk*BRK*${BGRIP*.72},br=brk*BRK*${BGRIP*.28};const blf=lf*${BGRIP},blr=lr*${BGRIP},bk=brk>.01?${BGRIP}:1;`],
- ['if(br>.6*lr){br=.6*lr;','if(br>.6*blr){br=.6*blr;'],
- ['const cf=(.88-TRAIL*tb)*lf;',`const cf=(.88-${TRAIL}*tb)*blf;`],
+ ['const rb=(.6-.22*STAB*tb)*lr;','const rb=(.6-.22*STAB*tb)*blr;'],
+ ['const cf=(.88-TB*tb)*lf;',`const cf=(.88-Math.max(TB,${TRAIL})*tb)*blf;`],
  ['Math.min(bf,lf);','Math.min(bf,blf);'],
  ['const fxt=clamp(fxf+fdf,-lf,lf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);',
   'const fxt=clamp(fxf+fdf,-blf,blf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),inp.hb?lr:blr),-blr,blr);'],
- ['const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);',
-  `const fyf=fy(af,lf,fxt/bk,1+.15*tb),fyr=fy(ar,lr,inp.hb?fxr:fxr/bk,inp.hb?.35:1.12-${TRAILR}*tb);`],
+ ['const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb*(1-STAB)+.1*STAB*brk);',
+  `const fyf=fy(af,lf,fxt/bk,1+.15*tb),fyr=fy(ar,lr,inp.hb?fxr:fxr/bk,inp.hb?.35:1.12-${TRAILR}*tb*(1-STAB)+.1*STAB*brk);`],
  ['P.x+=(-sn2*P.u+cs*P.v)*h;P.z+=(-cs*P.u-sn2*P.v)*h}',`P.x+=(-sn2*P.u+cs*P.v)*h*${SPD};P.z+=(-cs*P.u-sn2*P.v)*h*${SPD}}`]
 ]);
 visuals=patch(visuals,[['const roll=P.u*dt/WR;',`const roll=P.u*${SPD}*dt/WR;`]]);

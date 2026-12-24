@@ -81,6 +81,8 @@ yaz();$('setx').before(b);
 // hz: yay sertliği, son: sönüm (küçükse daha çok sallanır), yat/dal: yatma ve dalma miktarı, tit: kerb/çim titremesi
 const F1AYAR={hz:5.5,son:.6,yat:.0011,maxYat:.03,dal:.0006,maxDal:.015,tit:.022,titHz:17},
       DIGER ={hz:2.1,son:.35,yat:.0048,maxYat:.09,dal:.003,maxDal:.05,tit:.035,titHz:10};
+// Porsche (GT3): sert yarış süspansiyonu
+const GT3AYAR={hz:5,son:.75,yat:.0007,maxYat:.012,dal:.0005,maxDal:.008,tit:.012,titHz:16};
 const tekerler=new THREE.Group();carRoot.add(tekerler);
 const yay=()=>({x:0,v:0}),yat=yay(),dal=yay(),zip=yay();
 let vites=P.gear,t=0;
@@ -90,7 +92,7 @@ visuals=function(dt){
  vis(dt);
  // tekerlekler gövdeyle birlikte yatmasın
  if(wheels.length&&wheels[0].st.parent!==tekerler){tekerler.clear();wheels.forEach(w=>tekerler.add(w.st))}
- const a=G.car?DIGER:F1AYAR,dur=G.menu;
+ const a=G.car===1?GT3AYAR:G.car?DIGER:F1AYAR,dur=G.menu;
  const hy=dur?0:clamp(P.ay*a.yat,-a.maxYat,a.maxYat),  // virajda dışa yatar
        hd=dur?0:clamp(P.ax*a.dal,-a.maxDal,a.maxDal);  // gazda çömelir, frende dalar
  if(P.gear!==vites){if(!dur)dal.v-=a.maxDal*6;vites=P.gear} // vites sarsıntısı

@@ -183,7 +183,7 @@ const G={started:false,lap:1,lapTime:0,best:null,prog:0,cam:0,tcs:true,abs:true,
 const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
 // Araç (GT3): A=ön aks mesafesi, B=arka aks, L=dingil mesafesi
-let A=1.5,B=1.25,L=A+B,M=800,IZ=1300,H=.28,WR=.34,BRK=44000,TPK=450;
+let A=1.5,B=1.25,L=A+B,M=800,IZ=1300,H=.28,WR=.34,BRK=44000,TPK=450,SUS=1,STAB=0,TB=.15; // TB = fren+direksiyonda ön fren payının azalması (büyük = frende daha iyi döner) // SUS = gövde yatma/dalma oranı (küçük = sert), STAB = frende denge (0..1)
 let MAXRPM=12000,IDLE=4000,LAUNCH=6500,NG=8,FWD=false,AWD=false,DIESEL=false,MUK=1,DFK=3.2,DRAG=.66; // F1: hafif, alçak, çok yere basma
 const TRAIL=.15,TRAILR=.08;let SHT=.22; // fren+direksiyon birlikteyken ön aksa yanal tutuş payı / arkaya dönüş yardımı (0 = eski davranış); SHT = otomatik vites geçiş süresi
 let GR=[-4.2,17,11.7,8.7,7.1,6.1,5.5,5.05,4.7],FD=1; // 8 vitesli sıralı şanzıman (toplam oranlar)
@@ -512,11 +512,11 @@ function physics(dt){
   let Fd=0;
   if(P.shift<.1){
    if(thr>0){const cv=DIESEL?(eng<1750?clamp(.45+(eng-850)/1640,.45,1):eng<2500?1:1-.17*(eng-2500)/1100):eng<9500?.78+.22*clamp((eng-3500)/6000,0,1):1-.12*(eng-9500)/2500;Fd=eng>=MAXRPM-100?0:TPK*cv*thr*ratio*.9/WR}
-   else Fd=-sg*32*Math.abs(ratio)*.9/WR*Math.min(1,eng/9000)}
+   else Fd=-sg*32*Math.abs(ratio)*.9/WR*Math.min(1,eng/9000)*(1-.7*STAB*tb)}
   // frenler (ABS tekerlek kilitlenmesini sınırlar)
   let bf=brk*BRK*.72,br=brk*BRK*.28;
-  if(br>.6*lr){br=.6*lr;if(G.abs)P.abs=true} // arka fren oransal valf: arka aks asla kilitlenmez, yanal tutuş korunur
-  const cf=(.88-TRAIL*tb)*lf; // virajda ön fren payı azalır, yanal tutuş geri kalır
+  const rb=(.6-.22*STAB*tb)*lr;if(br>rb){br=rb;if(G.abs)P.abs=true} // arka fren oransal valf: arka aks asla kilitlenmez, yanal tutuş korunur
+  const cf=(.88-TB*tb)*lf; // virajda ön fren payı azalır, yanal tutuş geri kalır
   if(G.abs&&bf>cf){bf=cf;P.abs=true}
   const fxf=-sg*Math.min(bf,lf);
   // kayma açıları
@@ -531,15 +531,17 @@ function physics(dt){
   const fxt=clamp(fxf+fdf,-lf,lf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
   // lastik yanal kuvveti (sürtünme dairesi: boyuna kuvvet yanal tutuşu azaltır)
   const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(18*al_);
-  const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);
+  const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb*(1-STAB)+.1*STAB*brk);
   // toplam kuvvetler (gövde ekseni: x ileri, y sağ)
   const cd=Math.cos(dd),sd=Math.sin(dd),gx=-M*9.81*sinP,gy=-M*9.81*sinR;
   const Fx=fxt*cd-fyf*sd+fxr-DRAG*sp*u-crr*(Fzf+Fzr)*sg+gx;
   const Fy=fxt*sd+fyf*cd+fyr-DRAG*sp*v+gy;
   const Mz=-A*(fxt*sd+fyf*cd)+B*fyr; // + = sola dönüş
   let un=u+(Fx/M-v*r)*h;if(thr<.01&&u*un<0)un=0;
-  P.v+=(Fy/M+u*r)*h;P.r+=Mz/IZ*h;P.r*=1-1.2*h;P.u=un;
-  P.ax+=((Fx-gx)/M-P.ax)*Math.min(1,h*10);P.ay+=((Fy-gy)/M-P.ay)*Math.min(1,h*10);
+  P.v+=(Fy/M+u*r)*h;P.r+=Mz/IZ*h;// frende denge yardımı: yalnızca arka kayma açısı ~5°'yi geçince devreye girer
+  const ex=inp.hb?0:STAB*brk*Math.max(0,Math.abs(Math.atan2(P.v,Math.abs(u)+1))-.09);
+  P.r*=1-(1.2+Math.min(12,ex*60))*h;P.v*=1-Math.min(4,ex*20)*h;P.u=un;
+  const sk=SUS<1?22:10;P.ax+=((Fx-gx)/M-P.ax)*Math.min(1,h*sk);P.ay+=((Fy-gy)/M-P.ay)*Math.min(1,h*sk);
   P.yaw+=P.r*h;const cs=Math.cos(P.yaw),sn2=Math.sin(P.yaw);
   P.x+=(-sn2*P.u+cs*P.v)*h;P.z+=(-cs*P.u-sn2*P.v)*h}
  if(thr<.01&&Math.abs(P.u)<.35){P.u=0;P.v*=.5;P.r*=.8} // yokuşta kendiliğinden el freni
@@ -567,10 +569,10 @@ function physics(dt){
 // ---------- GÖRÜNTÜ ----------
 const fwd=a=>[-Math.sin(a),-Math.cos(a)];
 function visuals(dt){
- P.bp+=(clamp(P.ax*.0009,-.03,.03)-P.bp)*Math.min(1,dt*9);P.br+=(clamp(-P.ay*.0009,-.035,.035)-P.br)*Math.min(1,dt*9);
+ P.bp+=(clamp(P.ax*.0009,-.03,.03)*SUS-P.bp)*Math.min(1,dt*(SUS<1?25:9));P.br+=(clamp(-P.ay*.0009,-.035,.035)*SUS-P.br)*Math.min(1,dt*(SUS<1?25:9));
  carRoot.position.set(P.x,P.y,P.z);carRoot.rotation.set(P.pitchG,P.yaw,P.rollG);
  body.rotation.set(P.bp,0,P.br);
- body.position.y=(P.surf===1&&P.kmh>15)?Math.sin(performance.now()*.08)*.035:body.position.y*.8;
+ body.position.y=(P.surf===1&&P.kmh>15)?Math.sin(performance.now()*.08)*.035*Math.max(.25,SUS):body.position.y*.8;
  const roll=P.u*dt/WR;
  wheels.forEach(w=>{w.sp.rotation.x-=roll;if(w.f)w.st.rotation.y=-P.steer});
  const bc=(brk=>brk?0xff2a2a:0x6e1818)(inp.brk>.1||inp.hb);bl1.material.color.setHex(bc);bl2.material.color.setHex(bc);
@@ -743,6 +745,7 @@ requestAnimationFrame(loop);
 <script src="elantra-model.js"></script>
 <script src="elantra-n-model.js"></script>
 <script src="passat-model.js"></script>
+<script src="porsche-model.js"></script>
 <script src="viraj-blur.js"></script>
 <script>
 (function(){
@@ -750,7 +753,7 @@ const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('pa_'+k));return 
 save=(k,v)=>{try{localStorage.setItem('pa_'+k,JSON.stringify(v))}catch(e){}};
 const CARS=[
  {n:'F1',s:'Çok tutuşlu',M:800,IZ:1300,T:450,B:44000,FD:1},
- {n:'GT3',s:'Dengeli',M:1100,IZ:1750,T:470,B:42000,FD:.9},
+ {n:'GT3',s:'Dengeli',M:1100,IZ:1750,T:470,B:42000,FD:.9,H:.14,SUS:.08,STAB:.8,TB:.55},
  {n:'Sokak',s:'Sakin, kolay',M:1000,IZ:1450,T:300,B:32000,FD:.95},
  {n:'Sedan 1.6 Dizel',s:'6 ileri, önden çekiş',M:1350,IZ:2200,T:270,B:30000,FD:1,R:4500,I:850,L:1800,NG:6,FWD:true,D:true,MU:.58,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
  {n:'Clio IV GT',s:'Çevik hatchback, önden çekiş',M:1200,IZ:1700,T:290,B:31000,FD:1,R:6500,I:900,L:2500,NG:6,FWD:true,D:false,MU:.6,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
@@ -796,22 +799,21 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
+ if(type===1)return sedan(PO,color,body,lite);
  if(type>=3)return sedan([FM,CM,EM,PM,EN][type-3],color,body,lite);
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
- const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark),a=S(C.acc);
+ const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark);
  const bx=(w,h,l,mt,y,z,x=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mt);o.position.set(x,y,z);o.castShadow=!lite;body.add(o)};
- const gt=type===1;
  bx(1.3,.34,4.4,m,.4,-.1);
  [-1,1].forEach(s=>{bx(.34,.2,1.1,m,.66,-A,s*.82);bx(.34,.2,1.1,m,.66,B,s*.82);bx(.3,.3,1.3,m,.36,-.12,s*.78)});
- bx(1.34,.4,gt?1.7:2.1,d,.76,gt?.35:.55);bx(1.24,.08,gt?1.1:1.6,m,1,gt?.45:.65);
- if(gt){bx(1.8,.06,.4,a,1.08,2.05);[-.5,.5].forEach(x=>bx(.06,.4,.12,d,.82,2,x));bx(1.8,.06,.35,d,.2,-2.35)}
+ bx(1.34,.4,2.1,d,.76,.55);bx(1.24,.08,1.6,m,1,.65);
  r.lights.forEach((l,i)=>l.position.set(i?.45:-.45,.45,2.12));
  merge(body);return r}
 function applyCar(){
  G.car=car;G.col=col;const k=CARS[car];M=k.M;IZ=k.IZ;TPK=k.T;BRK=k.B;FD=k.FD;
  MAXRPM=k.R||12000;IDLE=k.I||4000;LAUNCH=k.L||6500;NG=k.NG||8;FWD=!!k.FWD;AWD=!!k.AWD;DIESEL=!!k.D;MUK=k.MU||1;DFK=k.DF??3.2;DRAG=k.DR??.66;GR=k.GR||GR0;
- A=k.A||1.5;B=k.B2||1.25;L=A+B;SHT=k.SH||.22;P.gear=1;P.rpm=IDLE;
+ A=k.A||1.5;B=k.B2||1.25;L=A+B;SHT=k.SH||.22;H=k.H||.28;SUS=k.SUS||1;STAB=k.STAB||0;TB=k.TB||TRAIL;P.gear=1;P.rpm=IDLE;
  body.clear();wheels.length=0;
  const r=car?closed(car,COL[col],body,false):buildF1(body,COL[col],C.acc,C.acc2,false);
  wheels.push(...r.wheels);[bl1,bl2]=r.lights}
@@ -825,7 +827,7 @@ function restart(){
 
 // Menüdeyken fizik durur, kamera arabanın etrafında döner
 const ph=physics;physics=dt=>{if(!G.menu)ph(dt)};
-const vis=visuals;visuals=function(dt){vis(dt);if(!G.menu&&car>=3&&G.cam>0){const h=G.cam===1;
+const vis=visuals;visuals=function(dt){vis(dt);if(!G.menu&&(car===1||car>=3)&&G.cam>0){const h=G.cam===1;
  camera.position.copy(carRoot.localToWorld(new THREE.Vector3(0,h?1.85:1.3,h?.3:-1.1)));camera.lookAt(carRoot.localToWorld(new THREE.Vector3(0,.8,-14)))}if(!G.menu)return;
  const t=performance.now()*.00025,wide=innerWidth>innerHeight;
  camera.position.set(P.x+Math.sin(t)*7,P.y+2.6,P.z+Math.cos(t)*7);camera.lookAt(P.x,P.y+(wide?.6:-1.2),P.z);
