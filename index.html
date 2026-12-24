@@ -178,7 +178,7 @@ function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 
 // ---------- SABİTLER ----------
 let TW=14,HW=7,LAPS=3;
-const C={sky:0xcde4f5,fog:0xdcebf7,kA:0xf58a82,kB:0xf8f6f2,bar:0xe6e2d8,line:0x62d2a2,body:0xf5f0e8,acc:0xff8a80,acc2:0x76b4bd,dark:0x2b303a};
+const C={sky:0xcde4f5,fog:0xc6def3,kA:0xf58a82,kB:0xf8f6f2,bar:0xe6e2d8,line:0x62d2a2,body:0xf5f0e8,acc:0xff8a80,acc2:0x76b4bd,dark:0x2b303a};
 const G={started:false,lap:1,lapTime:0,best:null,prog:0,cam:0,tcs:true,abs:true,auto:true,line:true,audio:true,done:false};
 const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
@@ -244,7 +244,7 @@ function surf(x,z,hint){const f=info(x,z,hint);return (f.d<HW+3&&Math.abs(f.lat)
 
 // ---------- SAHNE ----------
 const MOB=matchMedia('(pointer:coarse)').matches||innerWidth<640;
-const scene=new THREE.Scene();scene.background=new THREE.Color(C.sky);scene.fog=new THREE.FogExp2(C.fog,.0022);
+const scene=new THREE.Scene();scene.background=new THREE.Color(C.sky);scene.fog=new THREE.FogExp2(C.fog,.0016);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,800);
 const renderer=new THREE.WebGLRenderer({antialias:!MOB,powerPreference:'high-performance'});
 let FOV=60;try{const fv=parseInt(localStorage.getItem('pa_fov'));if(fv>=50&&fv<=100)FOV=fv}catch(e){}
@@ -274,7 +274,9 @@ const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2,EXT=Math.max(bx1-bx0,bz1-bz0);
  const H=new Float32Array(W*W);
  for(let j=0;j<W;j++)for(let i=0;i<W;i++)H[j*W+i]=terrH(x0+i*st,z0+j*st);
  const hh=(i,j)=>H[clamp(j,0,S)*W+clamp(i,0,S)];
- const g1=new THREE.Color(0xaed4b0),g2=new THREE.Color(0xc5d6a6),rk=new THREE.Color(0xcdb9b6),sn=new THREE.Color(0xf8f6f4),tc=new THREE.Color();
+ // İlkbahar paleti (ışıklar renkleri ~1,7 kat aydınlattığı için taban tonlar koyu tutuldu)
+ const C3=v=>new THREE.Color(v),g1=C3(0x4c7c29),g2=C3(0x668f30),g3=C3(0x3b6726),dry=C3(0x7e7c38),soil=C3(0x66543a),
+  rk=C3(0x58524a),rk2=C3(0x3d3935),rk3=C3(0x6e665a),sn=C3(0xdde6ee),rock=C3(0),tc=C3(0);
  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
  for(let tj=0;tj<T;tj++)for(let ti=0;ti<T;ti++){
   const n=(K+1)*(K+1),pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3),idx=[];let o=0;
@@ -282,7 +284,15 @@ const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2,EXT=Math.max(bx1-bx0,bz1-bz0);
    const gi=ti*K+i,gj=tj*K+j,h=H[gj*W+gi];
    const nx=hh(gi-1,gj)-hh(gi+1,gj),nz=hh(gi,gj-1)-hh(gi,gj+1),ny=2*st,l=Math.hypot(nx,ny,nz);
    pos[o]=x0+gi*st;pos[o+1]=h;pos[o+2]=z0+gj*st;nor[o]=nx/l;nor[o+1]=ny/l;nor[o+2]=nz/l;
-   tc.copy(g1).lerp(g2,sstep(10,60,h)).lerp(rk,Math.max(sstep(60,100,h),sstep(.93,.72,nor[o+1]))).lerp(sn,sstep(125,160,h));
+   const wx=pos[o],wz=pos[o+2],n1=fbm(wx*.012+3,wz*.012+9),n2=fbm(wx*.05+31,wz*.05+17),slope=Math.acos(nor[o+1])*57.3;
+   // çimen: açık/koyu yeşil yamalar, yer yer geçen kıştan kalan sarımsı otlar
+   tc.copy(g1).lerp(g2,sstep(.38,.62,n1)).lerp(g3,sstep(.52,.68,n2)*.7).lerp(dry,sstep(.55,.72,fbm(wx*.008+57,wz*.008+23))*.6);
+   // kayalık: dik yamaçlar; yatay katman çizgileri ve ton farkları
+   rock.copy(rk).lerp(rk2,sstep(.4,.65,n2)).lerp(rk3,sstep(.45,.75,fbm(wx*.01,h*.09+wz*.003)));
+   const sj=slope+(n2-.5)*16+sstep(95,150,h)*7;
+   tc.lerp(soil,sstep(21,29,sj)*.75).lerp(rock,sstep(27,37,sj));
+   // sadece en yüksek ve çok dik olmayan yerlerde erimekte olan kar lekeleri
+   tc.lerp(sn,sstep(135,160,h+(n1-.5)*60)*(1-sstep(30,42,slope))*sstep(.42,.56,n2));
    col[o]=tc.r;col[o+1]=tc.g;col[o+2]=tc.b;o+=3}
   for(let j=0;j<K;j++)for(let i=0;i<K;i++){const a=j*(K+1)+i,b=a+1,c=a+K+1,d=c+1;idx.push(a,c,b,b,c,d)}
   const g=new THREE.BufferGeometry();
@@ -731,6 +741,7 @@ requestAnimationFrame(loop);
 <script src="focus-model.js"></script>
 <script src="clio-model.js"></script>
 <script src="elantra-model.js"></script>
+<script src="elantra-n-model.js"></script>
 <script src="passat-model.js"></script>
 <script src="viraj-blur.js"></script>
 <script>
@@ -744,7 +755,8 @@ const CARS=[
  {n:'Sedan 1.6 Dizel',s:'6 ileri, önden çekiş',M:1350,IZ:2200,T:270,B:30000,FD:1,R:4500,I:850,L:1800,NG:6,FWD:true,D:true,MU:.58,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
  {n:'Clio IV GT',s:'Çevik hatchback, önden çekiş',M:1200,IZ:1700,T:290,B:31000,FD:1,R:6500,I:900,L:2500,NG:6,FWD:true,D:false,MU:.6,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
  {n:'Elantra 1.6 CRDi DCT',s:'7 ileri DCT, önden çekiş',M:1390,IZ:2250,T:300,B:31000,FD:1,R:4600,I:850,L:1800,NG:7,FWD:true,D:true,MU:.58,DF:0,DR:.4,A:1.375,B2:1.319,SH:.08,GR:[-13.5,14.5,9.3,6.3,4.75,3.75,3.05,2.57]},
- {n:'Passat 2.0 TDI DSG 4Motion',s:'200 HP, 7 ileri DSG, dört çeker',M:1700,IZ:2900,T:362,B:39000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,DF:0,DR:.28,A:1.294,B2:1.506,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]}];
+ {n:'Passat 2.0 TDI DSG 4Motion',s:'200 HP, 7 ileri DSG, dört çeker',M:1700,IZ:2900,T:362,B:39000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,DF:0,DR:.28,A:1.294,B2:1.506,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]},
+ {n:'Elantra N',s:'280 HP, 8 ileri DCT, önden çekiş',M:1460,IZ:2350,T:340,B:39000,FD:1,R:6800,I:850,L:3500,NG:8,FWD:true,D:false,MU:.72,DF:.3,DR:.41,A:1.18,B2:1.54,SH:.07,GR:[-13,13.5,9,6.6,5.1,4.1,3.4,2.85,2.4]}];
 const GR0=GR.slice();
 const COL=[0xf5f0e8,0xff8a80,0x76b4bd,0xf6c177,0xb39ddb,0x2b303a];
 let car=load('car',0),col=load('col',0),CAP=load('cap',0);
@@ -784,7 +796,7 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
- if(type>=3)return sedan([FM,CM,EM,PM][type-3],color,body,lite);
+ if(type>=3)return sedan([FM,CM,EM,PM,EN][type-3],color,body,lite);
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
  const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark),a=S(C.acc);
@@ -828,7 +840,7 @@ function group(parent,title,items,cur,pick){
   b.onclick=()=>{[...w.children].forEach(x=>x.classList.toggle('on',x===b));pick(v)};w.appendChild(b)});
  parent.before(h,w);return w}
 const go=$('go'),end=$('setx');
-function view(d){camera.far=d;scene.fog.density=1.8/d;camera.updateProjectionMatrix();save('view',d)}
+function view(d){camera.far=d;scene.fog.density=1.3/d;camera.updateProjectionMatrix();save('view',d)}
 function quality(q){
  sun.castShadow=q>0;const s=q>1?2048:1024;
  if(sun.shadow.mapSize.x!==s){sun.shadow.mapSize.set(s,s);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
@@ -864,6 +876,21 @@ const lp=loop;let nx=0;loop=function(now){
  if(CAP){if(now<nx-2){requestAnimationFrame(loop);return}nx=Math.max(nx+1000/CAP,now)}
  lp(now);if(CAP===30)acc=nf=0};
 applyCar();resetCar(0);
+})();
+</script>
+<style>
+/* iOS: basılı tutunca büyüteç ve çift dokunuşla yakınlaştırma olmasın */
+body,body *{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,#top,#br{touch-action:manipulation}
+#touch,#touch *{touch-action:none}
+#rc{-webkit-user-select:text;user-select:text}
+</style>
+<script>
+(function(){
+const no=e=>e.preventDefault();
+// sürüş butonları pointer olaylarıyla çalıştığı için touchstart iptal edilebilir
+document.getElementById('touch').addEventListener('touchstart',no,{passive:false});
+['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,no,{passive:false}));
 })();
 </script>
 </body>

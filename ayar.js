@@ -22,8 +22,8 @@ physics=patch(physics,[
  ['if(br>.6*lr){br=.6*lr;','if(br>.6*blr){br=.6*blr;'],
  ['const cf=(.88-TRAIL*tb)*lf;',`const cf=(.88-${TRAIL}*tb)*blf;`],
  ['Math.min(bf,lf);','Math.min(bf,blf);'],
- ['const fxt=clamp(fxf+(FWD?fdc:0),-lf,lf),fxr=clamp((FWD?0:fdc)-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);',
-  'const fxt=clamp(fxf+(FWD?fdc:0),-blf,blf),fxr=clamp((FWD?0:fdc)-sg*Math.min(br+(inp.hb?9000:0),inp.hb?lr:blr),-blr,blr);'],
+ ['const fxt=clamp(fxf+fdf,-lf,lf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);',
+  'const fxt=clamp(fxf+fdf,-blf,blf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),inp.hb?lr:blr),-blr,blr);'],
  ['const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb);',
   `const fyf=fy(af,lf,fxt/bk,1+.15*tb),fyr=fy(ar,lr,inp.hb?fxr:fxr/bk,inp.hb?.35:1.12-${TRAILR}*tb);`],
  ['P.x+=(-sn2*P.u+cs*P.v)*h;P.z+=(-cs*P.u-sn2*P.v)*h}',`P.x+=(-sn2*P.u+cs*P.v)*h*${SPD};P.z+=(-cs*P.u-sn2*P.v)*h*${SPD}}`]
