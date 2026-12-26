@@ -6,9 +6,11 @@ const KATSAYI=7;  // büyüdükçe geniş virajlar da daha çok yatar
 const ham=TT.map((_,i)=>{const a=TT[(i+N-3)%N],b=TT[(i+3)%N];
  return clamp(Math.atan2(a.x*b.z-a.z*b.x,a.x*b.x+a.z*b.z)/24*KATSAYI,-EGIM,EGIM)}); // + = sağ viraj
 const BK=ham.map((_,i)=>{let s=0;for(let k=-10;k<=10;k++)s+=ham[(i+k+N)%N];return s/21});
-const dy=f=>-clamp(f.lat,-13,13)*BK[f.i]*(1-sstep(20,60,f.d)); // virajın dış tarafı yükselir
+const bank=(i,x,z)=>{const p=TP[i],t=TT[i],s=(x-p.x)*t.x+(z-p.z)*t.z,j=(i+(s>=0?1:N-1))%N,q=TP[j];
+ return BK[i]+(BK[j]-BK[i])*Math.min(1,Math.abs(s)/(Math.hypot(q.x-p.x,q.z-p.z)||1))};
+const dy=(f,x,z)=>-clamp(f.lat,-13,13)*bank(f.i,x,z)*(1-sstep(20,60,f.d)); // virajın dış tarafı yükselir
 const info0=info;
-info=function(x,z,h){const f=info0(x,z,h);f.y+=dy(f);return f};
+info=function(x,z,h){const f=info0(x,z,h);f.y+=dy(f,x,z);return f};
 
 // Hazır sahneyi (yol, kerb, bariyer, arazi, çizgiler) eğime uydur
 const rz=new THREE.Matrix4(),mx=new THREE.Matrix4();
@@ -18,15 +20,15 @@ scene.children.forEach(o=>{
   for(let i=0;i<o.count;i++){
    o.getMatrixAt(i,mx);const e=mx.elements,f=info0(e[12],e[14]);
    if(yol)mx.multiply(rz.makeRotationZ(Math.atan(BK[f.i])));
-   mx.elements[13]+=dy(f);o.setMatrixAt(i,mx)}
+   mx.elements[13]+=dy(f,e[12],e[14]);o.setMatrixAt(i,mx)}
   o.instanceMatrix.needsUpdate=true}
  else if(o.isMesh||o.isLine){
   if(o.position.lengthSq()===0){
    const p=o.geometry.attributes.position;
-   for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+dy(info0(p.getX(i),p.getZ(i))));
+   for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+dy(info0(p.getX(i),p.getZ(i)),p.getX(i),p.getZ(i)));
    p.needsUpdate=true;o.geometry.computeBoundingSphere();
    if(o.material.map)o.geometry.computeVertexNormals()}
-  else{const f=info0(o.position.x,o.position.z);o.position.y+=dy(f);
+  else{const f=info0(o.position.x,o.position.z);o.position.y+=dy(f,o.position.x,o.position.z);
    if(o.rotation.order==='YXZ')o.rotation.z=Math.atan(BK[f.i]);
    o.updateMatrix()}}});
 
@@ -85,24 +87,27 @@ const F1AYAR={hz:5.5,son:.6,yat:.0011,maxYat:.03,dal:.0006,maxDal:.015,tit:.022,
 const GT3AYAR={hz:5,son:.75,yat:.0007,maxYat:.012,dal:.0005,maxDal:.008,tit:.012,titHz:16};
 const tekerler=new THREE.Group();carRoot.add(tekerler);
 const yay=()=>({x:0,v:0}),yat=yay(),dal=yay(),zip=yay();
-let vites=P.gear,t=0;
+let vites=P.gear,t=0,kerb=1.4,suspY=0;
 function adim(s,hedef,a,h){const w=6.2832*a.hz;s.v+=((hedef-s.x)*w*w-2*a.son*w*s.v)*h;s.x+=s.v*h}
 const vis=visuals;
 visuals=function(dt){
  vis(dt);
  // tekerlekler gövdeyle birlikte yatmasın
  if(wheels.length&&wheels[0].st.parent!==tekerler){tekerler.clear();wheels.forEach(w=>tekerler.add(w.st))}
- const a=G.car===1?GT3AYAR:G.car?DIGER:F1AYAR,dur=G.menu;
+ const C=window.CAR_SPECS,a=C&&G.car<2?C[G.car?'gt3':'f1'].susp:G.car?DIGER:F1AYAR,dur=G.menu;
+ // kerb: her dişte tek, sönümlü dikey darbe
+ if(!dur&&P.surf===1&&P.kmh>15){kerb+=P.kmh/3.6*dt;if(kerb>=1.4){kerb%=1.4;zip.v+=a.kick||.3;yat.v+=(a.kick||.3)*.08*(kerb>.7?1:-1)}}else kerb=1.4;
  const hy=dur?0:clamp(P.ay*a.yat,-a.maxYat,a.maxYat),  // virajda dışa yatar
        hd=dur?0:clamp(P.ax*a.dal,-a.maxDal,a.maxDal);  // gazda çömelir, frende dalar
  if(P.gear!==vites){if(!dur)dal.v-=a.maxDal*6;vites=P.gear} // vites sarsıntısı
  const n=Math.max(1,Math.ceil(dt*240)),h=dt/n;
  for(let i=0;i<n;i++){adim(yat,hy,a,h);adim(dal,hd,a,h);adim(zip,0,a,h)}
  t+=dt;
- const zemin=dur||P.kmh<15?0:P.surf===1?1:P.surf===2?.7:0;
+ const zemin=dur||P.kmh<15?0:P.surf===2?.7:0;
  const titre=Math.sin(t*6.2832*a.titHz)*a.tit*zemin;
  body.rotation.set(dal.x,0,yat.x+titre*.4);
- body.position.set(yat.x*.35,zip.x+titre-Math.abs(yat.x)*.15,0)};
+ suspY+=(zip.x+titre-Math.abs(yat.x)*.15-suspY)*(1-Math.exp(-30*dt));
+ body.position.set(yat.x*.35,suspY,0)};
 })();
 
 // ---------- AĞAÇLARI KALDIRMA ----------

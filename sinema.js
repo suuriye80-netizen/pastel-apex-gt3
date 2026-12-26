@@ -43,6 +43,8 @@ for(let j=1;j<=14;j++){const i=Math.floor(j*N/14)%N,p=TP[i],g=new THREE.Group(),
  [[dik,hd,-W,3],[dik,hd,W,3],[ust,hu,0,6]].forEach(([a,b,x,y])=>[[a,m],[b,h]].forEach(([geo,mat])=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,0);g.add(o)}));
  g.position.copy(p);g.rotation.y=Math.atan2(TT[i].x,TT[i].z);kapi.add(g)}
 
+window.SINEMA={yollar,ao,kapi}; // Sonsuz Yol kendi parçalarını bunlara ekler
+
 // ---------- yağmur (tamamen GPU'da) ----------
 const DAMLA=MOB?900:2200,rp=new Float32Array(DAMLA*6),uc=new Float32Array(DAMLA*2);
 for(let i=0;i<DAMLA;i++){const x=Math.random(),y=Math.random(),z=Math.random();rp.set([x,y,z,x,y,z],i*6);uc[i*2+1]=1}

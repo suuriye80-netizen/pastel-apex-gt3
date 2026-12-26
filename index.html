@@ -378,6 +378,8 @@ let raceLine;
  dm.scale.set(1,1,1);
  for(const key in cells){const c=cells[key];instChunk(trg,tm,c.t,null,8,true);instChunk(lvg,lmat,c.l,c.c,8,true)}})();
 
+window.TRACK_OBJS=scene.children.filter(o=>o.isMesh||o.isLine); // Sonsuz Yol bunları boşaltır
+
 // ---------- F1 ARAÇ MODELİ ----------
 const carRoot=new THREE.Group(),body=new THREE.Group(),wheels=[];carRoot.rotation.order='YXZ';carRoot.add(body);scene.add(carRoot);
 let bl1,bl2;
@@ -785,6 +787,7 @@ requestAnimationFrame(loop);
 @media(max-height:500px){#start{padding:8px}#start .card{padding:10px}#start .card h1{font-size:22px;margin:0}#start .sec{margin-bottom:4px}#start .sub{font-size:11px}#start .opt{padding:6px}#start .sw{width:24px;height:24px}#start .rm input{padding:4px;font-size:16px}#start .rm{margin-bottom:6px}#go{padding:9px}}
 </style>
 <script src="ayar.js"></script>
+<script src="car-specs.js"></script>
 <script src="focus-model.js"></script>
 <script src="clio-model.js"></script>
 <script src="elantra-model.js"></script>
@@ -845,8 +848,8 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
- if(type===1)return sedan(PO,color,body,lite);
- if(type>=3)return sedan([FM,CM,EM,PM,EN][type-3],color,body,lite);
+ const D=[0,typeof PO!='undefined'&&PO,0,typeof FM!='undefined'&&FM,typeof CM!='undefined'&&CM,typeof EM!='undefined'&&EM,typeof PM!='undefined'&&PM,typeof EN!='undefined'&&EN][type];
+ if(D)return sedan(D,color,body,lite); // model dosyası yoksa basit gövde
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
  const S=c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15}),m=S(color),d=S(C.dark);
@@ -943,5 +946,7 @@ document.getElementById('touch').addEventListener('touchstart',no,{passive:false
 </script>
 <script src="grafik.js"></script>
 <script src="sinema.js"></script>
+<script src="endless.js"></script>
+<script src="modes.js"></script>
 </body>
 </html>

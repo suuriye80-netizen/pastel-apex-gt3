@@ -36,6 +36,8 @@ function seritKur(){
   serit1(yan,HW+2.66,.3,HW+2.66,1.12,new THREE.MeshBasicMaterial(isik(renk,.3,hale,{side:D})));
   serit1(yan,HW-2.8,.065,HW,.065,new THREE.MeshBasicMaterial(isik(renk,.13,sizinti,{side:D,fog:true,polygonOffset:true,polygonOffsetFactor:-2})))})}
 
+window.GRAFIK={serit,isik,hale,sizinti,kapat(){seritHazir=true}}; // Sonsuz Yol için
+
 // ---------- statik yansıma haritası (bir kez üretilir) ----------
 function envUret(){
  if(envMap)return envMap;
