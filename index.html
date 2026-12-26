@@ -126,6 +126,7 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
   <button class="b" id="bCam">🎥 <span id="camL">Takip</span></button>
   <button class="b on" id="bTcs">TCS</button>
   <button class="b on" id="bAbs">ABS</button>
+  <button class="b on" id="bEsp">ESP</button>
   <button class="b on" id="bGear">OTO</button>
   <button class="b line on" id="bLine">ÇİZGİ</button>
   <button class="b" id="bAud">🔊</button>
@@ -152,7 +153,7 @@ kbd{background:#e2e8f0;border-radius:5px;padding:1px 6px;font-weight:700;font-si
     <div class="bar"><i id="rb"></i></div>
     <div class="rr"><span id="rpm">1200</span><span>RPM</span></div>
    </div>
-   <div><div id="gear" class="mono">1</div><div id="ind"><b id="iT">TCS</b><b id="iA">ABS</b></div></div>
+   <div><div id="gear" class="mono">1</div><div id="ind"><b id="iT">TCS</b><b id="iA">ABS</b><b id="iE">ESP</b></div></div>
   </div>
  </div>
 </div>
@@ -180,7 +181,7 @@ function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 // ---------- SABİTLER ----------
 let TW=12,HW=6,LAPS=3;
 const C={sky:0xcde4f5,fog:0xc6def3,kA:0xf58a82,kB:0xf8f6f2,bar:0xe6e2d8,line:0x62d2a2,body:0xf5f0e8,acc:0xff8a80,acc2:0x76b4bd,dark:0x2b303a};
-const G={started:false,lap:1,lapTime:0,best:null,prog:0,cam:0,tcs:true,abs:true,auto:true,line:true,audio:true,done:false};
+const G={started:false,lap:1,lapTime:0,best:null,prog:0,cam:0,tcs:true,abs:true,esp:true,auto:true,line:true,audio:true,done:false};
 const inp={thr:0,brk:0,steer:0,hb:false,keys:{}}; // steer: -1 sol, +1 sağ
 
 // Araç (GT3): A=ön aks mesafesi, B=arka aks, L=dingil mesafesi
@@ -443,7 +444,7 @@ function buildF1(parent,cMain,cAcc,cTeal,lite){
  m.position.y=.07;m.renderOrder=1;carRoot.add(m)})();
 
 function resetCar(i){
- const p=TP[i],t=TT[i];P.x=p.x;P.z=p.z;P.y=p.y;P.yaw=Math.atan2(-t.x,-t.z);P.u=P.v=P.r=0;P.gear=1;P.shift=0;P.ax=P.ay=0;P.steer=0;P.idx=i;P.camYaw=P.yaw}
+ const p=TP[i],t=TT[i];P.x=p.x;P.z=p.z;P.y=p.y;P.yaw=Math.atan2(-t.x,-t.z);P.u=P.v=P.r=0;P.gear=1;P.shift=0;P.ax=P.ay=0;P.steer=0;P.w=null;P.ax0=P.ay0=0;P.idx=i;P.camYaw=P.yaw}
 resetCar(0);
 
 // ---------- SES ----------
@@ -497,60 +498,97 @@ function physics(dt){
   if(up){P.gear++;P.shift=SHT;pop()}else if(dn){P.gear--;P.shift=SHT;pop()}}
  P.shift=Math.max(0,P.shift-dt);
  const ratio=GR[P.gear]*FD;wrpm=wr*Math.abs(ratio);
- P.rpm+=(Math.min(MAXRPM,Math.max(wrpm,thr>0?LAUNCH:IDLE))-P.rpm)*Math.min(1,dt*14);
 
- // --- direksiyon: hıza duyarlı kilit açısı (+ = sağ)
- const ua=Math.abs(P.u),lock=.5/(1+(ua/16)**2)+.012;
- P.steer+=(inp.steer*lock-P.steer)*Math.min(1,dt*(inp.steer?8:11));
+ // yarış (slick) lastiği: TG = tutuş çarpanı
+ const TG=MUK<1?Math.min(.97,MUK*1.5):1.12;
+ // --- direksiyon: tutuş sınırına göre kilit; kayarken kontra için ek açı
+ const uu=P.u*P.u,beta=Math.atan2(P.v,Math.abs(P.u)+1),amax=1.7*TG*(9.81+DFK*uu/M);
+ let lock=Math.min(.5,L*amax/Math.max(uu,1)+.085);
+ if(inp.steer*beta>0)lock=Math.min(.5,lock+Math.abs(beta));
+ P.steer+=(inp.steer*lock-P.steer)*Math.min(1,dt*(inp.steer?7:10));
 
- const mu=[1.85,1.5,.5][P.surf],crr=[.014,.03,.12][P.surf],sinP=Math.sin(P.pitchG),sinR=Math.sin(P.rollG);
- const tb=Math.min(1,Math.abs(P.steer)/Math.max(lock,.02))*Math.min(1,brk); // 0..1: ne kadar fren + direksiyon birlikte
- const n=6,h=dt/n;P.tcs=false;P.abs=false;let sl=0;
+ // --- dört tekerlek durumu: açısal hız (w) ve gecikmeli kayma açısı (a)
+ const R=WR,TRK=1.65,hc=SUS<1?.36:DFK>1?.3:.5; // iz genişliği, ağırlık merkezi yüksekliği
+ if(!P.w){P.w=[0,0,0,0].map(()=>P.u/R);P.a=[0,0,0,0];P.sax=P.say=P.jx=P.jy=P.az=0;P.vy=P.u*Math.tan(P.pitchG)}
+ // tepe / çukur: dikey ivme tekerlek yükünü azaltır veya artırır
+ const vy=P.u*Math.tan(P.pitchG);
+ P.az+=(clamp((vy-P.vy)/Math.max(dt,.001),-6,12)-P.az)*Math.min(1,dt*8);P.vy=vy;
+ const nrm=TN[ci.i],WX=[A,A,-B,-B],WY=[-TRK/2,TRK/2,-TRK/2,TRK/2];
+ const MU=WX.map((x,i)=>{const l=Math.abs(ci.lat+(-s*x+c*WY[i])*nrm.x+(-c*x-s*WY[i])*nrm.z),
+   k=(ci.d<HW+4&&l<HW-.3)?0:(ci.d<HW+4&&l<HW+1.3)?1:2;return {mu:k<2?[1.85,1.6][k]*TG:.5,crr:[.014,.03,.12][k]}});
+ const drv=AWD?[0,1,2,3]:FWD?[0,1]:[2,3],gx=-M*9.81*Math.sin(P.pitchG),gy=-M*9.81*Math.sin(P.rollG);
+ const n=Math.max(1,Math.ceil(dt/.0015)),h=dt/n;P.tcs=false;P.abs=false;P.esp=false;let sl=0,eng=IDLE;
  for(let k=0;k<n;k++){
   const u=P.u,v=P.v,r=P.r,sp=Math.hypot(u,v),sg=clamp(u/.5,-1,1);
-  // aerodinamik yere basma kuvveti (0.5*rho*CL*A*v²) ve dinamik yükler (ağırlık transferi)
   const df=DFK*sp*sp;P.df=df;
-  const W=M*9.81*Math.cos(P.pitchG);
-  const Fzf=Math.max(500,W*B/L+df*.45-M*P.ax*H/L),Fzr=Math.max(500,W*A/L+df*.55+M*P.ax*H/L);
-  const mm=mu*MUK*(1-.08*Math.min(1,Math.abs(P.ay)/45))/(1+.1*df/W),lf=mm*Fzf,lr=mm*Fzr;
-  // motor (tork eğrisi) + motor freni
-  const eng=Math.max(Math.abs(u)/(2*Math.PI*WR)*60*Math.abs(ratio),thr>0?LAUNCH:IDLE);
-  let Fd=0;
+  // süspansiyon: ağırlık transferi yay + amortisör gibi zamanla oluşur
+  const om=SUS<1?26:15,z=1.4*om;
+  P.jx+=(om*om*(P.ax0||0)-om*om*P.sax-z*P.jx)*h;P.sax+=P.jx*h;
+  P.jy+=(om*om*(P.ay0||0)-om*om*P.say-z*P.jy)*h;P.say+=P.jy*h;
+  const W=M*Math.max(3,9.81*Math.cos(P.pitchG)+P.az),dX=M*P.sax*hc/L/2,dY=M*P.say*hc/TRK;
+  const Fz=WX.map((x,i)=>{const f=i<2,side=WY[i]>0?1:-1;
+   return Math.max(0,(W*(f?B:A)/L+df*(f?.44:.56))/2+(f?-dX:dX)-side*dY*(f?.56:.44))});
+  // aktarma: motor devri, tork eğrisi, motor freni
+  let ws=0;for(const i of drv)ws+=P.w[i];ws/=drv.length;
+  eng=Math.max(Math.abs(ws*ratio)*9.549,thr>0?LAUNCH:IDLE);
+  let T=0;
   if(P.shift<.1){
-   if(thr>0){const cv=DIESEL?(eng<1750?clamp(.45+(eng-850)/1640,.45,1):eng<2500?1:1-.17*(eng-2500)/1100):eng<9500?.78+.22*clamp((eng-3500)/6000,0,1):1-.12*(eng-9500)/2500;Fd=eng>=MAXRPM-100?0:TPK*cv*thr*ratio*.9/WR}
-   else Fd=-sg*32*Math.abs(ratio)*.9/WR*Math.min(1,eng/9000)*(1-.7*STAB*tb)}
-  // frenler (ABS tekerlek kilitlenmesini sınırlar)
-  let bf=brk*BRK*.72,br=brk*BRK*.28;
-  const rb=(.6-.22*STAB*tb)*lr;if(br>rb){br=rb;if(G.abs)P.abs=true} // arka fren oransal valf: arka aks asla kilitlenmez, yanal tutuş korunur
-  const cf=(.88-TB*tb)*lf; // virajda ön fren payı azalır, yanal tutuş geri kalır
-  if(G.abs&&bf>cf){bf=cf;P.abs=true}
-  const fxf=-sg*Math.min(bf,lf);
-  // kayma açıları
-  const dd=P.steer,ue=Math.max(Math.abs(u),3),sn=u<0?-1:1;
-  const af=Math.atan2(v-A*r,ue)-sn*dd,ar=Math.atan2(v+B*r,ue);sl=Math.max(sl,Math.abs(af),Math.abs(ar));
-  // TCS: arka aksın yanal tutuş ihtiyacı kadar pay bırakır (viraj çıkışında tam gazda arkanın kaçmasını önler)
-  const rho=Math.min(.9,Math.abs(Math.tanh(18*(FWD?af:ar)))),la=FWD?lf:lr,dl=G.tcs?la*Math.sqrt(Math.max(.02,.72-rho*rho)):la;
-  // çekiş dağılımı: sf = ön aksa giden pay. 4Motion (AWD) torku aks yüklerine göre paylaştırır
-  const sf=AWD?Fzf/(Fzf+Fzr):FWD?1:0,tl=(l,a)=>G.tcs?l*Math.sqrt(Math.max(.02,.72-Math.tanh(18*a)**2*.81)):l;
-  const dlf=AWD?tl(lf,af):dl,dlr=AWD?tl(lr,ar):dl,fdf=clamp(Fd*sf,-dlf,dlf),fdr=clamp(Fd*(1-sf),-dlr,dlr);
-  if(G.tcs&&thr>0&&(Math.abs(Fd*sf)>dlf||Math.abs(Fd*(1-sf))>dlr))P.tcs=true;
-  const fxt=clamp(fxf+fdf,-lf,lf),fxr=clamp(fdr-sg*Math.min(br+(inp.hb?9000:0),lr),-lr,lr);
-  // lastik yanal kuvveti (sürtünme dairesi: boyuna kuvvet yanal tutuşu azaltır)
-  const fy=(al_,l,fx,kk)=>-Math.sqrt(Math.max(0,l*l-fx*fx))*kk*Math.tanh(18*al_);
-  const fyf=fy(af,lf,fxt,1),fyr=fy(ar,lr,fxr,inp.hb?.35:1.12-TRAILR*tb*(1-STAB)+.1*STAB*brk);
-  // toplam kuvvetler (gövde ekseni: x ileri, y sağ)
-  const cd=Math.cos(dd),sd=Math.sin(dd),gx=-M*9.81*sinP,gy=-M*9.81*sinR;
-  const Fx=fxt*cd-fyf*sd+fxr-DRAG*sp*u-crr*(Fzf+Fzr)*sg+gx;
-  const Fy=fxt*sd+fyf*cd+fyr-DRAG*sp*v+gy;
-  const Mz=-A*(fxt*sd+fyf*cd)+B*fyr; // + = sola dönüş
-  let un=u+(Fx/M-v*r)*h;if(thr<.01&&u*un<0)un=0;
-  P.v+=(Fy/M+u*r)*h;P.r+=Mz/IZ*h;// frende denge yardımı: yalnızca arka kayma açısı ~5°'yi geçince devreye girer
-  const ex=inp.hb?0:STAB*brk*Math.max(0,Math.abs(Math.atan2(P.v,Math.abs(u)+1))-.09);
-  P.r*=1-(1.2+Math.min(12,ex*60))*h;P.v*=1-Math.min(4,ex*20)*h;P.u=un;
-  const sk=SUS<1?22:10;P.ax+=((Fx-gx)/M-P.ax)*Math.min(1,h*sk);P.ay+=((Fy-gy)/M-P.ay)*Math.min(1,h*sk);
+   if(thr>0){const cv=DIESEL?(eng<1750?clamp(.45+(eng-850)/1640,.45,1):eng<2500?1:1-.17*(eng-2500)/1100):eng<9500?.78+.22*clamp((eng-3500)/6000,0,1):1-.12*(eng-9500)/2500;
+    T=eng>=MAXRPM-100?0:TPK*cv*thr*ratio*.9}
+   else T=-clamp(ws,-1,1)*32*Math.abs(ratio)*.9*Math.min(1,eng/9000)}
+  let Fx=0,Fy=0,Mz=0,roll=0;
+  // ESP: direksiyonun istediği dönüş hızı (+ = sola), tutuş sınırıyla kırpılır
+  let ew=-1,eb=0,cut=1;
+  if(G.esp&&!inp.hb&&u>8){
+   const gl=1.6*TG*(9.81+df/M)/u,rd=clamp(-u*P.steer/(L*(1+(u/45)**2)),-gl,gl),er=r-rd,slip=Math.atan2(v,u);
+   const over=Math.abs(r)>Math.abs(rd),spin=Math.max(0,Math.abs(slip)-.07);
+   const need=Math.max(0,Math.abs(er)-.07)+spin*2;
+   if(need>0){
+    const m=spin>0&&Math.abs(er)<.07?-Math.sign(slip):-Math.sign(er); // gereken düzeltme momenti
+    ew=(over||spin>0?0:2)+(m>0?0:1); // savrulmada ön, önden kaymada arka teker
+    eb=Math.min(1,need*3);cut=1-.7*eb;P.esp=true}}
+  for(let i=0;i<4;i++){
+   const f=i<2,dd=f?P.steer:0,cd=Math.cos(dd),sd=Math.sin(dd);
+   const vx=u+r*WY[i],vyw=v-r*WX[i],vl=vx*cd+vyw*sd,vt=-vx*sd+vyw*cd,vr=Math.max(Math.abs(vl),3);
+   // kayma açısı (lastik gevşeme boyu ile gecikmeli) ve kayma oranı
+   const at=Math.atan2(vt,vr),tau=Math.abs(vl)>6?.12/Math.abs(vl):0;
+   P.a[i]+=(at-P.a[i])*(tau?Math.min(1,h/tau):1);
+   const kp=.09,ap=.1,sx=(P.w[i]*R-vl)/vr/kp,sy=Math.tan(P.a[i])/ap,rho=Math.hypot(sx,sy)||1e-6;
+   // yüke duyarlılık: çok yüklenen lastiğin tutuş katsayısı düşer
+   const mu=MU[i].mu*clamp(1.08-.09*Fz[i]/(M*9.81/4),.65,1.08)*(f?1:STAB?1.07:1.04);
+   const F=mu*Fz[i]*Math.sin(1.4*Math.atan(2.08*rho)),fl=F*sx/rho;
+   let ft=-F*sy/rho;if(!f&&inp.hb)ft*=.55;
+   // tork paylaşımı + sınırlı kaymalı diferansiyel
+   let Td=0;
+   if(drv.includes(i)){const axle=T*(thr>0?cut:1)*(AWD?(f?.45:.55):1),o=i^1,
+     lim=(FWD?30:80)+(FWD?.12:.35)*Math.abs(axle);
+    Td=axle/2+clamp((P.w[o]-P.w[i])*70,-lim,lim)/2}
+   const left=Math.sqrt(Math.max(.15,1-Math.min(1,sy*sy*.7)))*mu*Fz[i]*R; // yanal kullanımdan kalan tutuş
+   if(G.tcs&&thr>0&&Math.abs(Td)>left){Td=Math.sign(Td)*left;P.tcs=true}
+   let Tb=brk*BRK*R*(f?.31:.19);
+   if(G.abs&&Tb>left*.98&&Math.abs(vl)>3){Tb=left*.98;P.abs=true}
+   if(!f&&inp.hb)Tb+=3000;
+   if(i===ew)Tb=Math.max(Tb,eb*left*.6); // ESP tek tekeri frenler
+   // tekerlek dönüşü (yarı örtük çözüm: sayısal olarak kararlı)
+   const Iw=1.2+(drv.includes(i)?.05*ratio*ratio/drv.length:0),K=mu*Fz[i]*(Math.abs(sx)<1?29:2);
+   const den=Iw*(1+h*R*R*K/(Iw*vr)),nw=P.w[i]+h*(Td-fl*R)/den,db=h*Tb/den;
+   P.w[i]=Math.abs(nw)<=db?0:nw-Math.sign(nw)*db;
+   const bx=fl*cd-ft*sd,by=fl*sd+ft*cd;
+   Fx+=bx;Fy+=by;Mz+=bx*WY[i]-by*WX[i];roll+=MU[i].crr*Fz[i];
+   if(Math.abs(vl)>5)sl=Math.max(sl,Math.abs(P.a[i]),Math.min(.5,Math.abs(sx)*kp*.8));
+  }
+  Fx-=DRAG*sp*u+roll*sg;Fy-=DRAG*sp*v;
+  P.ax0=Fx/M;P.ay0=Fy/M;
+  let un=u+((Fx+gx)/M-v*r)*h;if(thr<.01&&u*un<0)un=0;
+  P.v+=((Fy+gy)/M+u*r)*h;P.r+=Mz/IZ*h;
+  // denge yardımı (yalnız GT3): arka 6°'den fazla kayarsa hafif ESC
+  const ex=inp.hb?0:STAB*Math.max(0,Math.abs(Math.atan2(P.v,Math.abs(u)+1))-.1);
+  P.r*=1-(.15+Math.min(6,ex*30))*h;P.u=un;
   P.yaw+=P.r*h;const cs=Math.cos(P.yaw),sn2=Math.sin(P.yaw);
   P.x+=(-sn2*P.u+cs*P.v)*h;P.z+=(-cs*P.u-sn2*P.v)*h}
- if(thr<.01&&Math.abs(P.u)<.35){P.u=0;P.v*=.5;P.r*=.8} // yokuşta kendiliğinden el freni
+ P.ax=P.sax;P.ay=P.say;
+ P.rpm+=(Math.min(MAXRPM,eng)-P.rpm)*Math.min(1,dt*14);
+ if(thr<.01&&Math.abs(P.u)<.35){P.u=0;P.v*=.5;P.r*=.8;P.w=P.w.map(()=>0)} // yokuşta kendiliğinden el freni
  P.slipAng=sl;P.kmh=Math.hypot(P.u,P.v)*3.6;
 
  // --- bariyer çarpışması
@@ -592,7 +630,7 @@ function visuals(dt){
   camera.lookAt(P.x+f[0]*6,P.y+1.2,P.z+f[1]*6)
  }else{
   const o=G.cam===1?[.92,-.15,.8,-20]:[.55,-2.2,.5,-22];
-  camera.position.copy(carRoot.localToWorld(new THREE.Vector3(0,o[0],o[1])));camera.lookAt(carRoot.localToWorld(new THREE.Vector3(0,o[2],o[3])))}
+  camera.position.copy(carRoot.localToWorld(_v.set(0,o[0],o[1])));camera.lookAt(carRoot.localToWorld(_v.set(0,o[2],o[3])))}
  camera.fov=FOV+Math.min(16,P.kmh*.06);camera.updateProjectionMatrix();
  // güneş: ışık uzayında texel'e yapıştır (gölge titremesini önler)
  const tx=2*SR/SH;SV.set(P.x,P.y,P.z).applyMatrix4(LMI);SV.x=Math.round(SV.x/tx)*tx;SV.y=Math.round(SV.y/tx)*tx;SV.applyMatrix4(LM);
@@ -611,7 +649,7 @@ function hud(){
  setT('spd',Math.round(P.kmh));setT('rpm',Math.round(P.rpm));$('rb').style.width=P.rpm/MAXRPM*100+'%';
  setT('gear',P.gear===0?'R':P.gear);
  const q=P.rpm/MAXRPM;[...sl.children].forEach((e,i)=>{e.style.background=q>=.55+i/8*.42?(i<3?'#34d399':i<6?'#fbbf24':'#f43f5e'):'#334155'});
- $('iT').className=P.tcs?'am':G.tcs?'ok':'';$('iA').className=P.abs?'am':G.abs?'ok':'';
+ $('iT').className=P.tcs?'am':G.tcs?'ok':'';$('iA').className=P.abs?'am':G.abs?'ok':'';$('iE').className=P.esp?'am':G.esp?'ok':'';
  $('pB').style.height=inp.brk*100+'%';$('pT').style.height=inp.thr*100+'%';
  const sp=clamp(P.steer/.5,-1,1)*50,sb=$('pS').style;sb.left=(sp>=0?50:50+sp)+'%';sb.width=Math.abs(sp)+'%';
  setT('df',Math.round(P.df/9.81)+' kg');
@@ -638,6 +676,7 @@ $('rnd').onclick=()=>{$('rc').value=String(1000+Math.floor(Math.random()*9000))}
 $('go').onclick=()=>{const c=$('rc').value;if(c&&c.length!==4){toast('Oda numarası 4 haneli olmalı');return}G.started=true;initAudio();if(ac&&ac.state==='suspended')ac.resume();$('start').style.display='none';toast('İyi sürüşler! 🏁');try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}if(matchMedia('(pointer:coarse)').matches){try{const de=document.documentElement;de.requestFullscreen&&de.requestFullscreen().catch(()=>{})}catch(e){}}if(c)joinRoom(c)};
 tog('bCam',cycCam);tog('bRes',rst);
 tog('bTcs',b=>{G.tcs=!G.tcs;b.classList.toggle('on',G.tcs);toast('TCS: '+(G.tcs?'Açık':'Kapalı'))});
+tog('bEsp',b=>{G.esp=!G.esp;b.classList.toggle('on',G.esp);toast('ESP: '+(G.esp?'Açık':'Kapalı'))});
 tog('bAbs',b=>{G.abs=!G.abs;b.classList.toggle('on',G.abs);toast('ABS: '+(G.abs?'Açık':'Kapalı'))});
 tog('bGear',b=>{G.auto=!G.auto;b.textContent=G.auto?'OTO':'MAN';b.classList.toggle('on',G.auto);b.classList.toggle('man',!G.auto);toast('Şanzıman: '+(G.auto?'Otomatik':'Manuel (Q/E)'))});
 tog('bLine',b=>{G.line=!G.line;raceLine.visible=G.line;b.classList.toggle('on',G.line)});
@@ -834,7 +873,7 @@ function restart(){
 // Menüdeyken fizik durur, kamera arabanın etrafında döner
 const ph=physics;physics=dt=>{if(!G.menu)ph(dt)};
 const vis=visuals;visuals=function(dt){vis(dt);if(!G.menu&&(car===1||car>=3)&&G.cam>0){const h=G.cam===1;
- camera.position.copy(carRoot.localToWorld(new THREE.Vector3(0,h?1.85:1.3,h?.3:-1.1)));camera.lookAt(carRoot.localToWorld(new THREE.Vector3(0,.8,-14)))}if(!G.menu)return;
+ camera.position.copy(carRoot.localToWorld(_v.set(0,h?1.85:1.3,h?.3:-1.1)));camera.lookAt(carRoot.localToWorld(_v.set(0,.8,-14)))}if(!G.menu)return;
  const t=performance.now()*.00025,wide=innerWidth>innerHeight;
  camera.position.set(P.x+Math.sin(t)*7,P.y+2.6,P.z+Math.cos(t)*7);camera.lookAt(P.x,P.y+(wide?.6:-1.2),P.z);
  if(wide)camera.rotateY(.28)};
@@ -857,7 +896,7 @@ group(end,'Görüş mesafesi',[[350,'Kısa'],[550,'Orta'],[800,'Uzak'],[1300,'Ç
 group(end,'Gölgeler',[[0,'Kapalı'],[1,'Normal'],[2,'Yüksek']],load('q',MOB?1:2),quality);
 group(end,'FPS sınırı (30 pil tasarrufu sağlar)',[[30,'30'],[60,'60'],[0,'Sınırsız']],CAP,v=>{CAP=v;save('cap',v)});
 group(end,'Tur sayısı',[[1,'1'],[3,'3'],[5,'5'],[10,'10']],load('laps',3),v=>{LAPS=v;save('laps',v);$('lap').nextSibling.textContent='/'+v});
-[['bTcs','Çekiş kontrolü (TCS)'],['bAbs','ABS'],['bGear','Otomatik vites'],['bLine','Yarış çizgisi']].forEach(([id,t])=>{
+[['bTcs','Çekiş kontrolü (TCS)'],['bAbs','ABS'],['bEsp','ESP (denge kontrolü)'],['bGear','Otomatik vites'],['bLine','Yarış çizgisi']].forEach(([id,t])=>{
  const b=document.createElement('button');b.className='opt';b.style.cssText='width:100%;margin-bottom:6px';b.textContent=t;
  const sync=()=>b.classList.toggle('on',$(id).classList.contains('on'));
  b.onclick=()=>{$(id).click();sync()};sync();$(id).addEventListener('click',sync);end.before(b)});
@@ -901,5 +940,7 @@ document.getElementById('touch').addEventListener('touchstart',no,{passive:false
 ['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,no,{passive:false}));
 })();
 </script>
+<script src="grafik.js"></script>
+<script src="sinema.js"></script>
 </body>
 </html>
