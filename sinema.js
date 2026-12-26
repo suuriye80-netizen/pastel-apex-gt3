@@ -80,7 +80,7 @@ islak.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{tAyna:U.tAyna,aynaM:U.ayna
 const vk=new THREE.PerspectiveCamera(),n=new THREE.Vector3(),p0=new THREE.Vector3(),v=new THREE.Vector3(),ileri=new THREE.Vector3(),duzlem=new THREE.Plane(),kp=new THREE.Vector4(),q=new THREE.Vector4();
 let yuz=0;
 function yansit(cam){
- const kal=aktif?ay.yansima:0;U.guc.value=0;const sv=SEV[kal];U.kguc.value=sv?(kal===2?1:.85):0;
+ const kal=aktif&&!potato?ay.yansima:0;U.guc.value=0;const sv=SEV[kal];U.kguc.value=sv?(kal===2?1:.85):0;
  if(!sv)return;
  U.kbias.value=sv.bias;
  const menu=G.menu,golge=renderer.shadowMap.autoUpdate;G.menu=true;renderer.shadowMap.autoUpdate=false;
@@ -136,7 +136,7 @@ const srt=renderer.setRenderTarget.bind(renderer),ciz=renderer.render;
 renderer.setRenderTarget=(t,...r)=>srt(t||yakala,...r); // hareket bulanıklığı da bu hedefe çizsin
 renderer.render=function(s,c){
  if(s===scene)yansit(c);
- if(!aktif||s!==scene||!(ay.bloom||ay.aces)){ciz(s,c);return}
+ if(!aktif||potato||s!==scene||!(ay.bloom||ay.aces)){ciz(s,c);return}
  renderer.getDrawingBufferSize(boyut);
  if(hedef.width!==boyut.x||hedef.height!==boyut.y)hedef.setSize(boyut.x,boyut.y);
  yakala=hedef;srt(hedef);ciz(s,c);yakala=null;srt(null);
@@ -159,9 +159,10 @@ function renk(){
  else{scene.fog.color.copy(scene.background);
   hemi.color.setHex(0xc9d4ff);hemi.intensity=TABAN[kalite][0];sun.color.setHex(0xd6ddff);sun.intensity=TABAN[kalite][1]}}
 function uygula(){
- const on=aktif=!!ay.acik&&!potato;
+ aktif=!!ay.acik; // gökyüzü ve ışık patates modunda da kalır
+ const on=aktif&&!potato; // ağır efektler yalnız patates kapalıyken
  yollar.forEach(o=>o.material=on&&ay.islak?islak:kuru);
- kubbe.visible=on;yagmur.visible=on&&ay.yagmur>0;rg.setDrawRange(0,Math.floor(DAMLA*ay.yagmur/100)*2);
+ kubbe.visible=aktif;yagmur.visible=on&&ay.yagmur>0;rg.setDrawRange(0,Math.floor(DAMLA*ay.yagmur/100)*2);
  ao.visible=on&&!!ay.ao;kapi.visible=on&&!!ay.kapi;rim.value=on&&ay.rim?.6:0;
  renk()}
 const vis=visuals;
