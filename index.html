@@ -792,6 +792,7 @@ requestAnimationFrame(loop);
 <script src="clio-model.js"></script>
 <script src="elantra-model.js"></script>
 <script src="elantra-n-model.js"></script>
+<script src="egea-model.js"></script>
 <script src="passat-model.js"></script>
 <script src="porsche-model.js"></script>
 <script src="viraj-blur.js"></script>
@@ -808,7 +809,8 @@ const CARS=[
  {n:'Clio IV GT',s:'Çevik hatchback, önden çekiş',M:1200,IZ:1700,T:290,B:31000,FD:1,R:6500,I:900,L:2500,NG:6,FWD:true,D:false,MU:.6,DF:0,DR:.4,GR:[-13,14,7.8,5.1,3.7,2.9,2.35]},
  {n:'Elantra 1.6 CRDi DCT',s:'7 ileri DCT, önden çekiş',M:1390,IZ:2250,T:300,B:31000,FD:1,R:4600,I:850,L:1800,NG:7,FWD:true,D:true,MU:.58,DF:0,DR:.4,A:1.375,B2:1.319,SH:.08,GR:[-13.5,14.5,9.3,6.3,4.75,3.75,3.05,2.57]},
  {n:'Passat 2.0 TDI DSG 4Motion',s:'200 HP, 7 ileri DSG, dört çeker',M:1700,IZ:2900,T:362,B:39000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,DF:0,DR:.28,A:1.294,B2:1.506,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]},
- {n:'Elantra N',s:'280 HP, 8 ileri DCT, önden çekiş',M:1460,IZ:2350,T:340,B:39000,FD:1,R:6800,I:850,L:3500,NG:8,FWD:true,D:false,MU:.72,DF:.3,DR:.41,A:1.18,B2:1.54,SH:.07,GR:[-13,13.5,9,6.6,5.1,4.1,3.4,2.85,2.4]}];
+ {n:'Elantra N',s:'280 HP, 8 ileri DCT, önden çekiş',M:1460,IZ:2350,T:340,B:39000,FD:1,R:6800,I:850,L:3500,NG:8,FWD:true,D:false,MU:.72,DF:.3,DR:.41,A:1.18,B2:1.54,SH:.07,GR:[-13,13.5,9,6.6,5.1,4.1,3.4,2.85,2.4]},
+ {n:'Egea 1.3 MultiJet',s:'95 HP dizel, 5 ileri manuel, önden çekiş',M:1335,IZ:2050,T:200,B:29000,FD:1,R:4800,I:850,L:1800,NG:5,FWD:true,D:true,MU:.58,DF:0,DR:.39,A:1.1,B2:1.538,SH:.4,GR:[-14.99,16.38,8.58,5.54,3.94,2.94]}];
 const GR0=GR.slice();
 const COL=[0xf5f0e8,0xff8a80,0x76b4bd,0xf6c177,0xb39ddb,0x2b303a];
 let car=load('car',0),col=load('col',0),CAP=load('cap',0);
@@ -848,7 +850,7 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
- const D=[0,typeof PO!='undefined'&&PO,0,typeof FM!='undefined'&&FM,typeof CM!='undefined'&&CM,typeof EM!='undefined'&&EM,typeof PM!='undefined'&&PM,typeof EN!='undefined'&&EN][type];
+ const D=[0,typeof PO!='undefined'&&PO,0,typeof FM!='undefined'&&FM,typeof CM!='undefined'&&CM,typeof EM!='undefined'&&EM,typeof PM!='undefined'&&PM,typeof EN!='undefined'&&EN,typeof EG!='undefined'&&EG][type];
  if(D)return sedan(D,color,body,lite); // model dosyası yoksa basit gövde
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});

@@ -10,15 +10,19 @@ const gok=gecis(4,256,0,256,[[0,'#24306b'],[.24,'#6a4a8c'],[.38,'#e0708a'],[.45,
 const isik=(color,opacity,map)=>new THREE.MeshBasicMaterial({color,opacity,map,transparent:true,depthWrite:false,blending:ADD,side:D,fog:false});
 
 // ---------- prosedürel gürültü: normal + pürüzlülük haritası ----------
-const S=256,yuk=new Float32Array(S*S),su=new Float32Array(S*S);
+const S=256,yuk=new Float32Array(S*S),ham=new Float32Array(S*S);
 const gur=(x,y,f)=>{const i=Math.floor(x*f/S),j=Math.floor(y*f/S),u=x*f/S-i,v=y*f/S-j,a=u*u*(3-2*u),b=v*v*(3-2*v),r=(p,q)=>h2(p%f,q%f);
  return (r(i,j)*(1-a)+r(i+1,j)*a)*(1-b)+(r(i,j+1)*(1-a)+r(i+1,j+1)*a)*b};
-for(let y=0;y<S;y++)for(let x=0;x<S;x++){yuk[y*S+x]=gur(x,y,128)*.6+gur(x,y,48)*.4;su[y*S+x]=sstep(.5,.68,gur(x,y,6)*.7+gur(x,y,17)*.3)}
-function harita(f){return tuval(S,S,x=>{const d=x.createImageData(S,S);for(let i=0;i<S*S;i++){const c=f(i%S,i/S|0,i);d.data.set([c[0],c[1],c[2],255],i*4)}x.putImageData(d,0,0)})}
+for(let y=0;y<S;y++)for(let x=0;x<S;x++){yuk[y*S+x]=gur(x,y,128)*.65+gur(x,y,64)*.35;ham[y*S+x]=gur(x,y,6)*.7+gur(x,y,17)*.3}
+function harita(f){const t=tuval(S,S,x=>{const d=x.createImageData(S,S);for(let i=0;i<S*S;i++){const c=f(i%S,i/S|0,i);d.data.set([c[0],c[1],c[2],255],i*4)}x.putImageData(d,0,0)});
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t}
 const H=(x,y)=>yuk[((y+S)%S)*S+(x+S)%S];
-const nmap=harita((x,y,i)=>{const k=(1-su[i])*2.2,a=(H(x-1,y)-H(x+1,y))*k,b=(H(x,y+1)-H(x,y-1))*k,l=Math.hypot(a,b,1);return [128+127*a/l,128+127*b/l,128+127/l]});
-const rmap=harita((x,y,i)=>{const r=255*(.55-.48*su[i]);return [r,r,r]});
-nmap.wrapS=nmap.wrapT=rmap.wrapS=rmap.wrapT=THREE.RepeatWrapping;
+// asfalt pürüzü: R,G = eğim, B = yükseklik
+const pmap=harita((x,y,i)=>[clamp(128+(H(x-1,y)-H(x+1,y))*260,0,255),clamp(128+(H(x,y-1)-H(x,y+1))*260,0,255),yuk[i]*255]);
+// su haritası: değerler sıraya dizilir, böylece eşik doğrudan kaplanan alan oranını verir
+const sira=Array.from(ham.keys()).sort((a,b)=>ham[a]-ham[b]),duz=new Uint8Array(S*S);
+sira.forEach((i,n)=>duz[i]=n*256/(S*S));
+const smap=harita((x,y,i)=>[duz[i],duz[i],duz[i]]);
 
 const yollar=scene.children.filter(o=>o.isMesh&&o.material.map&&o.material.map.wrapS===THREE.RepeatWrapping);
 const kuru=yollar[0].material;
@@ -26,7 +30,7 @@ const kuru=yollar[0].material;
 const es=new THREE.Scene();es.background=new THREE.Color(0x6b5348);
 [[0xffb070,0,4,-14,30,4],[0xffd9a0,-10,6,0,1,8],[0x9fb4ff,10,8,4,1,6]].forEach(([c,x,y,z,w,h])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,1),new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);es.add(m)});
 const pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(es,.02).texture;pm.dispose();
-const islak=new THREE.MeshStandardMaterial({map:kuru.map,color:0x8a8a90,normalMap:nmap,roughnessMap:rmap,roughness:1,metalness:.1,envMap:env,envMapIntensity:.4,side:D});
+const islak=new THREE.MeshStandardMaterial({map:kuru.map,color:0x96969c,roughness:1,metalness:0,envMap:env,envMapIntensity:.4,side:D});
 
 // ---------- şeritler: ortam gölgesi (AO) ve neon kapılar ----------
 const ao=new THREE.Group(),kapi=new THREE.Group();scene.add(ao,kapi);
@@ -71,14 +75,38 @@ const bs=new THREE.Scene();bs.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),bm
 // iki geçişli (yatay + dikey) bulanıklık
 function bulaniklastir(r,w,h){
  [[aynaRT,araRT,r/w,0],[araRT,aynaRT,0,r/h]].forEach(([g,c,x,y])=>{bmat.uniforms.t.value=g.texture;bmat.uniforms.d.value.set(x,y);yakala=c;srt(c);ciz(bs,pk)})}
-islak.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{tAyna:U.tAyna,aynaM:U.aynaM,guc:U.guc});
- sh.vertexShader='uniform mat4 aynaM;varying vec4 vAyna;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAyna=aynaM*modelMatrix*vec4(transformed,1.);');
- sh.fragmentShader='uniform sampler2D tAyna;uniform float guc;varying vec4 vAyna;\n'+sh.fragmentShader.replace('#include <dithering_fragment>',
+const SU_ESIK=.74; // su miktarı: küçültürsen birikinti artar (.68 çok, .82 az)
+islak.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{tAyna:U.tAyna,aynaM:U.aynaM,guc:U.guc,tPuruz:{value:pmap},tSu:{value:smap}});
+ sh.vertexShader='uniform mat4 aynaM;varying vec4 vAyna;varying vec2 vDunya;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vec4 dp=modelMatrix*vec4(transformed,1.);vAyna=aynaM*dp;vDunya=dp.xz;');
+ sh.fragmentShader='uniform sampler2D tAyna,tPuruz,tSu;uniform float guc;varying vec4 vAyna;varying vec2 vDunya;\n'+sh.fragmentShader
+ .replace('#include <roughnessmap_fragment>',
+ `vec3 pz=texture2D(tPuruz,vDunya/1.6).rgb;
+ vec2 yp=vec2(vUv.x*${(2*HW).toFixed(2)},vUv.y*${(4*TP[0].distanceTo(TP[1])).toFixed(2)}); // metre: x = enine, y = boyuna
+ float buyuk=texture2D(tSu,vec2(yp.x/14.,yp.y/90.)).r;              // birikintinin ana şekli
+ float ufak=texture2D(tSu,vec2(yp.x/5.+.37,yp.y/14.+.61)).r;        // girintili kenarlar
+ float iz=exp(-pow((vUv.x-.29)/.09,2.))+exp(-pow((vUv.x-.71)/.09,2.)); // su tekerlek izinde toplanır
+ float h=buyuk*.75+ufak*.25+iz*.11;
+ float esik=${SU_ESIK.toFixed(3)};
+ float su=smoothstep(esik-.02,esik+.035,h);
+ float nem=smoothstep(esik-.22,esik,h);
+ diffuseColor.rgb*=(1.+(pz.b-.5)*.16*(1.-nem*.6))*mix(1.,.68,nem)*mix(1.,.55,su);
+ float roughnessFactor=mix(mix(.9,.55,nem),.03,su);`)
+ .replace('#include <normal_fragment_maps>',
+ `#include <normal_fragment_maps>
+ vec2 eg=(pz.rg*2.-1.)*(1.-su)*(1.-nem*.5);
+ normal=normalize(normal+(viewMatrix*vec4(eg.x,0.,eg.y,0.)).xyz*.13);`)
+ .replace('#include <dithering_fragment>',
  `#include <dithering_fragment>
- vec2 kay=(texture2D(normalMap,vUv).xy-.5)*.012;
- vec3 yan=texture2D(tAyna,vAyna.xy/vAyna.w+kay).rgb;
- float fr=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
- gl_FragColor.rgb=mix(gl_FragColor.rgb,yan,guc*mix(.5,.95,fr)*(1.-roughnessFactor*.55));`)};
+ vec2 ek=vAyna.xy/vAyna.w;
+ vec3 net=texture2D(tAyna,ek).rgb;                                  // su: düz ayna
+ vec3 bulanik=vec3(0.);                                             // susuz yer: pürüzlü, dağınık yansıma
+ vec2 dagit=(pz.rg-.5)*vec2(.039,.026);                             // asfalt taneleri yansımayı kırar
+ for(int i=0;i<6;i++){float o=(float(i)-2.5)/2.5, yon=mod(float(i),2.)*2.-1.;
+  bulanik+=texture2D(tAyna,ek+dagit*yon+vec2(o*yon*.0052,o*.0305)).rgb;}
+ bulanik/=6.;
+ float fr=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,bulanik,guc*(1.-su)*mix(.14,.55,fr)*mix(.85,1.15,nem));
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,net,guc*su*mix(.45,.97,fr));`)};
 const vk=new THREE.PerspectiveCamera(),n=new THREE.Vector3(),p0=new THREE.Vector3(),v=new THREE.Vector3(),ileri=new THREE.Vector3(),duzlem=new THREE.Plane(),kp=new THREE.Vector4(),q=new THREE.Vector4();
 let yuz=0;
 function yansit(cam){
