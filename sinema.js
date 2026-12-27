@@ -47,7 +47,7 @@ for(let j=1;j<=14;j++){const i=Math.floor(j*N/14)%N,p=TP[i],g=new THREE.Group(),
  [[dik,hd,-W,3],[dik,hd,W,3],[ust,hu,0,6]].forEach(([a,b,x,y])=>[[a,m],[b,h]].forEach(([geo,mat])=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,0);g.add(o)}));
  g.position.copy(p);g.rotation.y=Math.atan2(TT[i].x,TT[i].z);kapi.add(g)}
 
-window.SINEMA={yollar,ao,kapi}; // Sonsuz Yol kendi parçalarını bunlara ekler
+window.SINEMA={yollar,ao,kapi,uygula}; // Sonsuz Yol kendi parçalarını bunlara ekler
 
 // ---------- yağmur (tamamen GPU'da) ----------
 const DAMLA=MOB?900:2200,rp=new Float32Array(DAMLA*6),uc=new Float32Array(DAMLA*2);
@@ -152,11 +152,11 @@ function kapla(o){const m=o.material;if(m&&m.isMeshStandardMaterial&&m.onBeforeC
 
 // ---------- bloom + ACES (tek geçiş) ----------
 const boyut=new THREE.Vector2(),RT=renderer.capabilities.isWebGL2?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget,hedef=new RT(2,2);
-const pmat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:hedef.texture},px:{value:new THREE.Vector2()},b:{value:0},a:{value:0}},
+const pmat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:hedef.texture},px:{value:new THREE.Vector2()},b:{value:0},a:{value:0},e:{value:.68}},
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
- fragmentShader:`uniform sampler2D t;uniform vec2 px;uniform float b,a;varying vec2 v;
+ fragmentShader:`uniform sampler2D t;uniform vec2 px;uniform float b,a,e;varying vec2 v;
  void main(){vec3 c=texture2D(t,v).rgb,s=vec3(0.);
- if(b>0.)for(int i=0;i<16;i++){float f=float(i),q=f*2.4,r=3.+f*1.6;s+=max(texture2D(t,v+vec2(cos(q),sin(q))*r*px).rgb-.68,0.);}
+ if(b>0.)for(int i=0;i<16;i++){float f=float(i),q=f*2.4,r=3.+f*1.6;s+=max(texture2D(t,v+vec2(cos(q),sin(q))*r*px).rgb-e,0.);}
  c+=s*b*.35;
  if(a>0.){vec3 x=c*.85;c=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
  gl_FragColor=vec4(c,1.);}`});
@@ -166,11 +166,12 @@ const srt=renderer.setRenderTarget.bind(renderer),ciz=renderer.render;
 renderer.setRenderTarget=(t,...r)=>srt(t||yakala,...r); // hareket bulanıklığı da bu hedefe çizsin
 renderer.render=function(s,c){
  if(s===scene)yansit(c);
- if(!aktif||potato||s!==scene||!(ay.bloom||ay.aces)){ciz(s,c);return}
+ const d=window.DOGAL; // doğal görünümde yalnız bloom, ACES yok
+ if(!(aktif||d)||potato||s!==scene||!(ay.bloom||(!d&&ay.aces))){ciz(s,c);return}
  renderer.getDrawingBufferSize(boyut);
  if(hedef.width!==boyut.x||hedef.height!==boyut.y)hedef.setSize(boyut.x,boyut.y);
  yakala=hedef;srt(hedef);ciz(s,c);yakala=null;srt(null);
- pmat.uniforms.px.value.set(1/boyut.x,1/boyut.y);pmat.uniforms.b.value=ay.bloom/100;pmat.uniforms.a.value=ay.aces;
+ pmat.uniforms.px.value.set(1/boyut.x,1/boyut.y);pmat.uniforms.b.value=ay.bloom/100;pmat.uniforms.a.value=d?0:ay.aces;pmat.uniforms.e.value=d?.88:.68;
  const menu=G.menu;G.menu=true;ciz(ps,pk);G.menu=menu}; // bulanıklık ikinci kez uygulanmasın
 
 // ---------- uygulama ----------
@@ -189,7 +190,7 @@ function renk(){
  else{scene.fog.color.copy(scene.background);
   hemi.color.setHex(0xc9d4ff);hemi.intensity=TABAN[kalite][0];sun.color.setHex(0xd6ddff);sun.intensity=TABAN[kalite][1]}}
 function uygula(){
- aktif=!!ay.acik; // gökyüzü ve ışık patates modunda da kalır
+ aktif=!!ay.acik&&!window.DOGAL; // gökyüzü ve ışık patates modunda da kalır
  const on=aktif&&!potato; // ağır efektler yalnız patates kapalıyken
  yollar.forEach(o=>o.material=on&&ay.islak?islak:kuru);
  kubbe.visible=aktif;yagmur.visible=on&&ay.yagmur>0;rg.setDrawRange(0,Math.floor(DAMLA*ay.yagmur/100)*2);

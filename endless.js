@@ -35,7 +35,7 @@ function setSeed(text){
  for(let k=0;k<4;k++)ph[k]=hash(k+101)*6.283;
  biomes=[0];if(slots)slots.forEach(c=>c.k=null)}
 
-const LAT=[-120,-60,-26,-11,-5.8,5.8,11,26,60,120];
+const LAT=[-160,-100,-60,-40,-26,-18,-11,-5.8,5.8,11,18,26,40,60,100,160];
 function ribbon(cols,attr,mat,parent=scene){
  const g=new THREE.BufferGeometry(),n=(ROWS+1)*cols,idx=[];
  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));
@@ -113,7 +113,8 @@ function build(c,k){
  c.rail.geometry.boundingSphere.center.set(0,roadY(s0+LEN/2),-LEN/2);
  c.tree.geometry.boundingSphere.center.copy(c.rail.geometry.boundingSphere.center);
  for(const m of [c.road,c.land,c.rail,c.tree]){m.position.set(ox,0,-s0);m.updateMatrix()}
- decorate(c,s0,ox)}
+ decorate(c,s0,ox);
+ if(window.MANZARA)MANZARA.chunk(c,k,{roadX,roadY,side,params,Q,LAT,LEN,ROWS,HW})}
 function stream(s){
  const k=Math.floor(s/LEN);
  for(let j=k-BEHIND;j<k-BEHIND+RING;j++){const c=slots[((j%RING)+RING)%RING];if(c.k!==j)build(c,j)}}
@@ -148,4 +149,4 @@ function start(text){
   params(s);const now=Q.t>.5?Q.b:Q.a;if(now!==last){last=now;toast(NAMES[now])}};
  P.z=0;G.prog=0;G.lap=1;G.lapTime=0;place(0,0)}
 function setT2(e,v){if(e.textContent!==v)e.textContent=v}
-return{start,reseed(t){setSeed(t);P.z=0;resetCar(0)},get built(){return built},get seed(){return seedText}}})();
+return{start,refresh(){if(slots)slots.forEach(c=>c.k=null)},reseed(t){setSeed(t);P.z=0;resetCar(0)},get built(){return built},get seed(){return seedText}}})();
