@@ -1,0 +1,16 @@
+{
+  "name": "pastel-apex-gt3",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "geotiff": "^3.0.5",
+    "pngjs": "^7.0.0",
+    "ws": "^8.23.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
