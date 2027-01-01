@@ -1,6 +1,6 @@
 // Sinematik katman (yağmurlu gün batımı). index.html'de grafik.js'ten SONRA yüklenir.
 (function(){
-const VAR={acik:1,yansima:MOB?1:2,yagmur:0,bloom:MOB?0:60,parlak:100,aces:MOB?0:1,islak:1,rim:1,kapi:1,ao:1};
+const VAR={acik:1,yansima:MOB?1:2,yagmur:0,bloom:MOB?0:60,parlak:100,aces:MOB?0:1,islak:1,rim:1,kapi:1,ao:1,renk:1};
 let ay={...VAR};try{Object.assign(ay,JSON.parse(localStorage.getItem('pa_sinema2'))||{})}catch(e){}
 const kaydet=()=>{try{localStorage.setItem('pa_sinema2',JSON.stringify(ay))}catch(e){}};
 const hemi=scene.children.find(o=>o.isHemisphereLight),D=THREE.DoubleSide,ADD=THREE.AdditiveBlending;
@@ -152,27 +152,55 @@ function kapla(o){const m=o.material;if(m&&m.isMeshStandardMaterial&&m.onBeforeC
 
 // ---------- bloom + ACES (tek geçiş) ----------
 const boyut=new THREE.Vector2(),RT=renderer.capabilities.isWebGL2?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget,hedef=new RT(2,2);
-const pmat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:hedef.texture},px:{value:new THREE.Vector2()},b:{value:0},a:{value:0},e:{value:.68}},
- vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
- fragmentShader:`uniform sampler2D t;uniform vec2 px;uniform float b,a,e;varying vec2 v;
- void main(){vec3 c=texture2D(t,v).rgb,s=vec3(0.);
- if(b>0.)for(int i=0;i<16;i++){float f=float(i),q=f*2.4,r=3.+f*1.6;s+=max(texture2D(t,v+vec2(cos(q),sin(q))*r*px).rgb-e,0.);}
- c+=s*b*.35;
+const VS='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const tam=(uniforms,fragmentShader)=>new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:VS,fragmentShader});
+// parlak yerleri ayır ve küçült (yumuşak eşik)
+const emat=tam({t:{value:null},px:{value:new THREE.Vector2()},e:{value:0}},
+`uniform sampler2D t;uniform vec2 px;uniform float e;varying vec2 v;
+ void main(){vec3 c=(texture2D(t,v+px*vec2(-.5,-.5)).rgb+texture2D(t,v+px*vec2(.5,-.5)).rgb+texture2D(t,v+px*vec2(-.5,.5)).rgb+texture2D(t,v+px*vec2(.5,.5)).rgb)*.25;
+ float m=max(c.r,max(c.g,c.b));if(e>0.)c*=smoothstep(e,1.,m);gl_FragColor=vec4(c,1.);}`);
+// 4 kademeli parlama: 1/2, 1/4, 1/8, 1/16
+const kademe=[0,1,2,3].map(()=>[new THREE.WebGLRenderTarget(2,2),new THREE.WebGLRenderTarget(2,2)]);
+const pmat=tam({t:{value:hedef.texture},b0:{value:kademe[0][0].texture},b1:{value:kademe[1][0].texture},b2:{value:kademe[2][0].texture},b3:{value:kademe[3][0].texture},b:{value:0},a:{value:0},r:{value:0}},
+`uniform sampler2D t,b0,b1,b2,b3;uniform float b,a,r;varying vec2 v;
+ void main(){vec3 c=texture2D(t,v).rgb;
+ vec3 s=texture2D(b0,v).rgb*.18+texture2D(b1,v).rgb*.22+texture2D(b2,v).rgb*.28+texture2D(b3,v).rgb*.32;
+ c+=s*b*(1.-c*.6);
  if(a>0.){vec3 x=c*.85;c=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
- gl_FragColor=vec4(c,1.);}`});
+ if(r>0.){float l=dot(c,vec3(.299,.587,.114));
+  c=mix(vec3(l),c,1.08);
+  c+=vec3(.035,.022,.065)*(1.-l)*(1.-l);            // gölgeler: yumuşak lavanta
+  c*=mix(vec3(1.),vec3(1.04,1.,.93),l);             // açık tonlar: sıcak krem
+  c*=1.-smoothstep(.4,.85,distance(v,vec2(.5)))*.22; // vinyet
+ }
+ c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.; // gökyüzünde bantlanmayı önler
+ gl_FragColor=vec4(c,1.);}`);
+const es2=new THREE.Scene(),eq=new THREE.Mesh(new THREE.PlaneGeometry(2,2),emat);es2.add(eq);
+function parlama(w,h){
+ let kaynak=hedef.texture,kw=w,kh=h;
+ kademe.forEach(([A,B],i)=>{const x=Math.max(1,w>>(i+1)),y=Math.max(1,h>>(i+1));
+  if(A.width!==x||A.height!==y){A.setSize(x,y);B.setSize(x,y)}
+  emat.uniforms.t.value=kaynak;emat.uniforms.px.value.set(1/kw,1/kh);emat.uniforms.e.value=i?0:(window.DOGAL?.86:.72);
+  yakala=A;srt(A);ciz(es2,pk);
+  [[A,B,1/x,0],[B,A,0,1/y]].forEach(([g,c,dx,dy])=>{bmat.uniforms.t.value=g.texture;bmat.uniforms.d.value.set(dx,dy);yakala=c;srt(c);ciz(bs,pk)});
+  kaynak=A.texture;kw=x;kh=y})}
 const ps=new THREE.Scene(),pk=new THREE.OrthographicCamera(-1,1,1,-1,0,1);ps.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),pmat));
 let aktif=false,yakala=null;
 const srt=renderer.setRenderTarget.bind(renderer),ciz=renderer.render;
 renderer.setRenderTarget=(t,...r)=>srt(t||yakala,...r); // hareket bulanıklığı da bu hedefe çizsin
 renderer.render=function(s,c){
- if(s===scene)yansit(c);
- const d=window.DOGAL; // doğal görünümde yalnız bloom, ACES yok
- if(!(aktif||d)||potato||s!==scene||!(ay.bloom||(!d&&ay.aces))){ciz(s,c);return}
- renderer.getDrawingBufferSize(boyut);
+ if(s!==scene){ciz(s,c);return}
+ const cikis=renderer.getRenderTarget(); // FSR hedefi varsa sonuç oraya yazılmalı
+ yansit(c);
+ const d=window.DOGAL; // doğal görünümde yalnız bloom
+ if(window.KOZAN||!(aktif||d)||potato||!(ay.bloom||(!d&&(ay.aces||ay.renk)))){yakala=cikis;srt(cikis);ciz(s,c);yakala=null;return}
+ if(cikis)boyut.set(cikis.width,cikis.height);else renderer.getDrawingBufferSize(boyut);
  if(hedef.width!==boyut.x||hedef.height!==boyut.y)hedef.setSize(boyut.x,boyut.y);
- yakala=hedef;srt(hedef);ciz(s,c);yakala=null;srt(null);
- pmat.uniforms.px.value.set(1/boyut.x,1/boyut.y);pmat.uniforms.b.value=ay.bloom/100;pmat.uniforms.a.value=d?0:ay.aces;pmat.uniforms.e.value=d?.88:.68;
- const menu=G.menu;G.menu=true;ciz(ps,pk);G.menu=menu}; // bulanıklık ikinci kez uygulanmasın
+ yakala=hedef;srt(hedef);ciz(s,c);
+ const menu=G.menu;G.menu=true; // hareket bulanıklığı ikinci kez uygulanmasın
+ if(ay.bloom)parlama(boyut.x,boyut.y);
+ pmat.uniforms.b.value=ay.bloom/100;pmat.uniforms.a.value=d?0:ay.aces;pmat.uniforms.r.value=d?0:ay.renk;
+ yakala=cikis;srt(cikis);ciz(ps,pk);yakala=null;G.menu=menu};
 
 // ---------- uygulama ----------
 const kubbe=new THREE.Mesh(new THREE.SphereGeometry(200,24,16),new THREE.MeshBasicMaterial({map:gok,side:THREE.BackSide,depthWrite:false,fog:false}));
@@ -221,5 +249,5 @@ const yansiSec=k=>{ay.yansima=k;kaydet();[...yb.children].forEach(b=>b.classList
 // kalite modu seçilince yansıma da ona göre ayarlanır
 document.querySelectorAll('#set button').forEach(b=>{const k={Neon:2,Balanced:1}[b.textContent];if(k)b.addEventListener('click',()=>yansiSec(k))});
 surgu('yagmur','Yağmur',0,100);surgu('bloom','Bloom (parlama)',0,100);surgu('parlak','Parlaklık',60,180);
-[['islak','Islak yol ve yansıma'],['rim','Kenar ışığı'],['kapi','Neon kapılar'],['ao','Ortam gölgesi'],['aces','Sinema renkleri (ACES)']].forEach(a=>dugme(...a));
+[['islak','Islak yol ve yansıma'],['rim','Kenar ışığı'],['kapi','Neon kapılar'],['ao','Ortam gölgesi'],['aces','Sinema renkleri (ACES)'],['renk','Pastel renk ayarı']].forEach(a=>dugme(...a));
 })();

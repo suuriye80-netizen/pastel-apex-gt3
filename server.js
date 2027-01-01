@@ -23,6 +23,17 @@ const server = http.createServer((req, res) => {
     }
   }
 
+  // Kozan modülleri ve verisi
+  if (/^\/(src\/world|data\/kozan(\/full)?)\/[a-z0-9_-]+\.(js|json|bin)$/i.test(url)) {
+    const file = path.join(__dirname, url);
+    if (fs.existsSync(file)) {
+      const type = { '.js': 'application/javascript', '.json': 'application/json', '.bin': 'application/octet-stream' };
+      res.writeHead(200, { 'Content-Type': type[path.extname(file).toLowerCase()] });
+      fs.createReadStream(file).pipe(res);
+      return;
+    }
+  }
+
   res.writeHead(404); res.end('Not found');
 });
 

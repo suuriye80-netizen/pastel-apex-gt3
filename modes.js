@@ -1,7 +1,7 @@
 // Ana menü: mod seçimi, koyu tema, oda modu ayrımı. endless.js'ten sonra yüklenir.
 (function(){
-const EW=window.EndlessWorld,go=$('go'),card=document.querySelector('#start .card');
-let mode='track';try{if(localStorage.getItem('pa_mode')==='endless')mode='endless'}catch(e){}
+const EW=window.EndlessWorld,KM=window.KozanMode,go=$('go'),card=document.querySelector('#start .card');
+let mode='track';try{const s=localStorage.getItem('pa_mode');if(s==='endless'||s==='kozan')mode=s}catch(e){}
 const css=document.createElement('style');css.textContent=`
 #start{background:linear-gradient(90deg,rgba(18,23,38,.82),transparent 70%)}
 #start .card{background:#171c2b;border-color:#2b344a;color:#d7dbe6}
@@ -15,15 +15,19 @@ const css=document.createElement('style');css.textContent=`
 @media(orientation:portrait){#start{background:none}}`;
 document.head.appendChild(css);
 const box=document.createElement('div');box.className='sec';
-const btn=[['track','Yarış Pisti'],['endless','Sonsuz Yol (Açık Dünya)']].map(([v,t])=>{
+const btn=[['track','Yarış Pisti'],['endless','Sonsuz Yol (Açık Dünya)'],['kozan','Kozan 1:1']].map(([v,t])=>{
  const b=document.createElement('button');b.className='opt';b.textContent=t;b.onclick=()=>pick(v);box.appendChild(b);return [v,b]});
 card.querySelector('h1').after(box);
 function paint(){
  btn.forEach(([v,b])=>{b.classList.toggle('on',v===mode);b.disabled=!!MP.code&&v!==mode});
- go.textContent=G.started&&(mode==='endless')===EW.built?'DEVAM ET':mode==='endless'?'YOLA ÇIK':'PİSTE ÇIK'}
+ const wait=mode==='kozan'&&!KM.built;go.disabled=wait;
+ go.textContent=wait?'YÜKLENİYOR…':G.started&&mode===built()?'DEVAM ET':mode==='track'?'PİSTE ÇIK':'YOLA ÇIK'}
+function built(){return EW.built?'endless':KM.built?'kozan':'track'}
+function kozan(){KM.load().then(paint).catch(e=>{toast('Kozan yüklenemedi: '+e.message,6000);mode='track';paint()})}
 function pick(v){
  if(MP.code)return;mode=v;try{localStorage.setItem('pa_mode',v)}catch(e){}
- if(v==='track'&&EW.built){location.reload();return} // pist temiz kurulur
+ if(built()!=='track'&&v!==built()){location.reload();return} // dünya temiz kurulur
+ if(v==='kozan')kozan();
  paint()}
 const prev=go.onclick;
 go.onclick=()=>{
@@ -38,8 +42,9 @@ new MutationObserver(paint).observe($('start'),{attributes:true,attributeFilter:
 // Sonsuz Yol'da "pr" değeri 10 000 000 + metre olarak gönderilir.
 const mu=mpUpdate;
 mpUpdate=(dt,now)=>{
- const on=EW.built;
- for(const id in MP.peers){const p=MP.peers[id];if(p.pr!==undefined&&(p.pr>=5e6)!==on)p.seen=-1e9}
- if(on){G.prog=1e7+Math.round(-P.z);mu(dt,now);G.prog=0}else mu(dt,now)};
+ const on=EW.built,kind=EW.built?1:KM.built?2:0;
+ for(const id in MP.peers){const p=MP.peers[id];if(p.pr!==undefined&&(p.pr>=1.5e7?2:p.pr>=5e6?1:0)!==kind)p.seen=-1e9}
+ if(on){G.prog=1e7+Math.round(-P.z);mu(dt,now);G.prog=0}else if(kind===2){G.prog=2e7;mu(dt,now);G.prog=0}else mu(dt,now)};
+if(mode==='kozan')kozan();
 paint();
 })();

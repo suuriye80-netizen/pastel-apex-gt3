@@ -256,6 +256,33 @@ const PRMAX=Math.min(devicePixelRatio,MOB?1.5:2);
 let PR=RES==='auto'?PRMAX:parseFloat(RES);
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(PR);
 function setPR(v){PR=v;renderer.setPixelRatio(v);renderer.setSize(innerWidth,innerHeight);if(typeof syncSet==='function')syncSet()}
+// ---------- FSR tarzı büyütme: sahne küçük çizilir, keskinleştirilerek büyütülür ----------
+let FSR=0;try{const v=+localStorage.getItem('pa_fsr');if([.77,.67,.59].includes(v))FSR=v}catch(e){}
+let fsrDyn=1,fsrRT=null;const fsrSize=new THREE.Vector2(),fsrCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),fsrScene=new THREE.Scene();
+const fsrMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:null},px:{value:new THREE.Vector2()}},
+ vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:`uniform sampler2D t;uniform vec2 px;varying vec2 v;
+void main(){
+ vec3 e=texture2D(t,v).rgb,b=texture2D(t,v-vec2(0.,px.y)).rgb,h=texture2D(t,v+vec2(0.,px.y)).rgb,
+  d=texture2D(t,v-vec2(px.x,0.)).rgb,f=texture2D(t,v+vec2(px.x,0.)).rgb;
+ vec3 mn=min(e,min(min(b,h),min(d,f))),mx=max(e,max(max(b,h),max(d,f)));
+ vec3 a=sqrt(clamp(min(mn,1.-mx)/max(mx,vec3(.001)),0.,1.));
+ float w=-a.g*.16;
+ gl_FragColor=vec4(clamp((e+(b+d+f+h)*w)/(1.+4.*w),mn,mx),1.);
+}`});
+fsrScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),fsrMat));
+function fsrRender(){
+ if(!FSR){renderer.render(scene,camera);return}
+ renderer.getDrawingBufferSize(fsrSize);
+ const k=FSR*fsrDyn,w=Math.max(1,Math.round(fsrSize.x*k)),h=Math.max(1,Math.round(fsrSize.y*k));
+ if(!fsrRT){const ms=!MOB&&renderer.capabilities.isWebGL2;
+  fsrRT=new (ms?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget)(w,h);
+  fsrRT.texture.generateMipmaps=false;fsrRT.texture.minFilter=THREE.LinearFilter}
+ if(fsrRT.width!==w||fsrRT.height!==h)fsrRT.setSize(w,h);
+ fsrRT.texture.encoding=renderer.outputEncoding;
+ renderer.setRenderTarget(fsrRT);renderer.render(scene,camera);
+ renderer.setRenderTarget(null);fsrMat.uniforms.t.value=fsrRT.texture;fsrMat.uniforms.px.value.set(1/w,1/h);
+ renderer.render(fsrScene,fsrCam)}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('cw').appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xf6f9fc,0x99b898,.95));
 
@@ -768,9 +795,10 @@ function loop(now){
  const dt=clamp((now-last)/1000,0,.05);last=now;
  readInput(dt);physics(dt);mpUpdate(dt,now);visuals(dt);audio();
  if((fr++&1)===0)hud();                 // HUD 30 Hz
- renderer.render(scene,camera);
+ fsrRender();
  acc+=dt;if(++nf===90){const avg=acc/90;acc=nf=0;   // dinamik çözünürlük (yalnızca Otomatik)
-  if(RES==='auto'){if(avg>.024&&PR>.6)setPR(Math.max(.6,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}}
+  if(RES==='auto'&&FSR){if(avg>.024)fsrDyn=Math.max(.8,fsrDyn-.1);else if(avg<.0175)fsrDyn=Math.min(1,fsrDyn+.1)}
+  else if(RES==='auto'){if(avg>.024&&PR>.6)setPR(Math.max(.6,PR-.2));else if(avg<.0175&&PR<PRMAX)setPR(Math.min(PRMAX,PR+.2))}}}
 requestAnimationFrame(loop);
 </script>
 <style>
@@ -901,6 +929,7 @@ function quality(q){
 group(end,'Görüş mesafesi',[[350,'Kısa'],[550,'Orta'],[800,'Uzak'],[1300,'Çok uzak']],load('view',MOB?550:800),view);
 group(end,'Gölgeler',[[0,'Kapalı'],[1,'Normal'],[2,'Yüksek']],load('q',MOB?1:2),quality);
 group(end,'FPS sınırı (30 pil tasarrufu sağlar)',[[30,'30'],[60,'60'],[0,'Sınırsız']],CAP,v=>{CAP=v;save('cap',v)});
+group(end,'FSR tarzı büyütme (FPS artırır)',[[0,'Kapalı'],[.77,'Kalite'],[.67,'Dengeli'],[.59,'Performans']],FSR,v=>{FSR=v;fsrDyn=1;save('fsr',v);if(RES==='auto')setPR(PRMAX)});
 group(end,'Tur sayısı',[[1,'1'],[3,'3'],[5,'5'],[10,'10']],load('laps',3),v=>{LAPS=v;save('laps',v);$('lap').nextSibling.textContent='/'+v});
 [['bTcs','Çekiş kontrolü (TCS)'],['bAbs','ABS'],['bEsp','ESP (denge kontrolü)'],['bGear','Otomatik vites'],['bLine','Yarış çizgisi']].forEach(([id,t])=>{
  const b=document.createElement('button');b.className='opt';b.style.cssText='width:100%;margin-bottom:6px';b.textContent=t;
@@ -948,8 +977,11 @@ document.getElementById('touch').addEventListener('touchstart',no,{passive:false
 </script>
 <script src="grafik.js"></script>
 <script src="sinema.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script src="gercekci.js"></script>
 <script src="endless.js"></script>
 <script src="manzara.js"></script>
+<script src="kozan-mode.js"></script>
 <script src="modes.js"></script>
 </body>
 </html>
