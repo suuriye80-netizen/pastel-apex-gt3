@@ -6,13 +6,49 @@ const SIRA = { motorway:6, trunk:6, primary:5, secondary:4, tertiary:3, unclassi
 const ANA = /^(motorway|trunk|primary|secondary|tertiary)/;
 
 // Virajları yumuşat: uçlar ve kavşak noktaları sabit kalır, bağlantılar kopmaz.
+// Aynı tipte iki yol uç uca geliyorsa (kavşak değilse) tek yol yapılır, ek yeri de yuvarlanabilsin.
+const nokta=p=>Math.round(p[0]/2)+','+Math.round(p[2]/2);
+function birlestir(list) {
+  const say=new Map();                          // her noktaya kaç yol kolu değiyor
+  for (const r of list) r.points.forEach((p,i)=>{ const k=nokta(p); say.set(k,(say.get(k)||0)+(i===0||i===r.points.length-1?1:2)); });
+  const yollar=list.map(r=>({ ...r, points:r.points.slice() }));
+  const uclar=new Map();
+  for (const r of yollar) for (const p of [r.points[0], r.points[r.points.length-1]]) { const k=nokta(p); if (!uclar.has(k)) uclar.set(k,[]); uclar.get(k).push(r); }
+  for (const [k,l] of uclar) {
+    const [a,b]=l;
+    if (say.get(k)!==2 || l.length!==2 || a===b || a.type!==b.type || a.width!==b.width) continue;
+    if (nokta(a.points[a.points.length-1])!==k) a.points.reverse();
+    if (nokta(b.points[0])!==k) b.points.reverse();
+    const son=b.points[b.points.length-1], diger=uclar.get(nokta(son));
+    a.points.push(...b.points.slice(1)); b.points=null;
+    const i=diger.indexOf(b); if (i>=0) diger[i]=a;
+  }
+  return yollar.filter(r=>r.points);
+}
+// 5 m'den uzun aralıkları böl
+function sikla(p) {
+  const s=[p[0]];
+  for (let i=1;i<p.length;i++) { const a=p[i-1], b=p[i], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5));
+    for (let k=1;k<=n;k++) s.push([0,1,2].map(j=>a[j]+(b[j]-a[j])*k/n)); }
+  return s;
+}
+const SAPMA=5;                                  // yumuşatılan yol gerçek yerinden en çok bu kadar (m) kayar
 function yumusat(list) {
   const uc=new Map(), h=(x,z)=>Math.round(x/2)+','+Math.round(z/2);
   list.forEach((r,n)=>{ for (const p of [r.points[0], r.points[r.points.length-1]]) uc.set(h(p[0],p[2]), n); });
   return list.map((r,n)=>{
-    let a=r.points;
+    const asil=sikla(r.points); let a=asil;
     const sabit=a.map((p,i)=>i===0 || i===a.length-1 || (uc.has(h(p[0],p[2])) && uc.get(h(p[0],p[2]))!==n));
-    for (let t=0;t<6;t++) a=a.map((p,i)=>sabit[i] ? p : [0,1,2].map(k=>.25*a[i-1][k]+.5*p[k]+.25*a[i+1][k]));
+    for (let t=0;t<30;t++) a=a.map((p,i)=>{
+      if (sabit[i]) return p;
+      const q=[0,1,2].map(k=>.25*a[i-1][k]+.5*p[k]+.25*a[i+1][k]);
+      let en=1e18, yx=0, yz=0;                  // gerçek yol çizgisine en yakın nokta
+      for (let j=Math.max(0,i-8); j<Math.min(asil.length-1,i+8); j++) {
+        const u=asil[j], v=asil[j+1], sx=v[0]-u[0], sz=v[2]-u[2];
+        const h=Math.max(0,Math.min(1,((q[0]-u[0])*sx+(q[2]-u[2])*sz)/(sx*sx+sz*sz||1))), x=u[0]+sx*h, z=u[2]+sz*h, m=Math.hypot(q[0]-x,q[2]-z);
+        if (m<en) { en=m; yx=x; yz=z; } }
+      if (en>SAPMA) { q[0]=yx+(q[0]-yx)*SAPMA/en; q[2]=yz+(q[2]-yz)*SAPMA/en; }
+      return q; });
     return a;
   });
 }
@@ -63,8 +99,8 @@ export function createRoads(THREE) {
     for (const b of evler) { const k=key(Math.floor(b.x/CELL),Math.floor(b.z/CELL)); sayi.set(k,(sayi.get(k)||0)+1); }
     const yogun=p=>{ const i=Math.floor(p.x/CELL), j=Math.floor(p.z/CELL); let n=0;
       for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++) n+=sayi.get(key(i+a,j+b))||0; const u=Math.hypot(p.x,p.z); return u<MERKEZ || (u<CEVRE && n>=10); };
-    const duz=yumusat(list), yeni=[];
-    list.forEach((r,ri)=>{
+    const tekil=birlestir(list), duz=yumusat(tekil), yeni=[];
+    tekil.forEach((r,ri)=>{
       const c = new THREE.CatmullRomCurve3(duz[ri].map(p => new THREE.Vector3(...p)), false, 'centripetal');
       const hepsi = c.getSpacedPoints(Math.max(1, Math.ceil(c.getLength()/2)));
       const tip=(r.type||'tertiary').replace('_link','');

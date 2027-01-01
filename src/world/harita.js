@@ -1,5 +1,5 @@
 // Büyük harita: mini haritaya dokun ya da M. Sürükle: kaydır, tekerlek / iki parmak / + -: yakınlaştır.
-export function createHarita({ minimap, roads, yerler, P, base='/data/kozan/full/' }) {
+export function createHarita({ minimap, roads, yerler, P, base='/data/'+(typeof location!=='undefined' && new URLSearchParams(location.search).get('harita')==='kilis' ? 'kilis' : 'kozan')+'/full/' }) {
   const el=document.createElement('div');
   el.style.cssText='position:fixed;inset:0;z-index:200;display:none;background:#eef0e6;touch-action:none';
   const c=document.createElement('canvas'); c.style.cssText='width:100%;height:100%;display:block'; el.appendChild(c);

@@ -11,7 +11,8 @@ function facade(THREE, floors) {
 }
 // Yayla merkezleri: 1,5 km içindeki evler tek katlı ahşap / taş görünür
 const YAYLA=[[26263,-30101],[26658,-28003],[23250,-33318]];   // Çatalgöl, Göller, Hüzüngür
-const yaylada=b=>YAYLA.some(([x,z])=>Math.hypot(b.x-x,b.z-z)<1500);
+const KILIS=typeof location!=='undefined' && new URLSearchParams(location.search).get('harita')==='kilis';
+const yaylada=b=>!KILIS && YAYLA.some(([x,z])=>Math.hypot(b.x-x,b.z-z)<1500);
 // duvar dibine temas gölgesi (dokuya çizilir, ek üçgen yok)
 function dipGolge(x,w,h) {
   const g=x.createLinearGradient(0,h*.72,0,h); g.addColorStop(0,'rgba(20,16,10,0)'); g.addColorStop(1,'rgba(20,16,10,.5)');
