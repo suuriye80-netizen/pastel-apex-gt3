@@ -7,15 +7,45 @@ import { createUzak } from './uzak.js';
 import { addDetay } from './detay.js';
 import { applyYayla } from './yaylaPreset.js';
 export async function createKozanWorld(THREE, { renderer, scene, camera, mobile=false, preset=true, base='/data/'+(typeof location!=='undefined' && new URLSearchParams(location.search).get('harita')==='kilis' ? 'kilis' : 'kozan')+'/' }) {
-  const roads=createRoads(THREE), bld=createBuildings(THREE), binalar=new Map(), root=new THREE.Group(), evGrup=new THREE.Group();
+  const gobekler=await fetch(base+'full/gobek.json').then(r=>r.ok?r.json():[]).catch(()=>[]);
+  const yuzeyli=new Set(await fetch(base+'full/yol.json').then(r=>r.ok?r.json():[]).catch(()=>[]));
+  const yuzeyler=new Map();
+  const renk={asfalt:0x55565a,kaldirim:0xa9a59c,banket:0x8a7a58,cizgi:0xd9d9d2};
+  const malzeme=Object.fromEntries(Object.entries(renk).map(([a,c],n)=>[a,new THREE.MeshLambertMaterial({color:c,polygonOffset:true,polygonOffsetFactor:n===3?-4:-1,polygonOffsetUnits:-1})]));
+  // yalnız şehir içindeki üçgenler: köy yolunu roadSpline eski görünümüyle çizer
+  const sehirUcgen=(a,sira)=>{
+    const u=[]; for (let i=0;i<a.length;i+=3) u.push(roads.nearest(a[i]/10,a[i+2]/10,24).urban);
+    const o=[]; for (let t=0;t<sira.length;t+=3) { const [p,q,r]=[sira[t],sira[t+1],sira[t+2]]; if (u[p]||u[q]||u[r]) o.push(p,q,r); }
+    return o;
+  };
+  const yuzeyEkle=async k=>{
+    const g=new THREE.Group(); yuzeyler.set(k,g);
+    const j=await fetch(base+'full/y_'+k+'.json').then(r=>r.ok?r.json():null).catch(()=>null);
+    if (!j || yuzeyler.get(k)!==g) return;
+    for (const [ad,{v:a,i:hepsi}] of Object.entries(j)) {
+      if (ad==='banket') continue;
+      const sira=ad==='kaldirim'?hepsi:sehirUcgen(a,hepsi);
+      if (!sira.length) continue;
+      const v=new Float32Array(a.length), n=new Float32Array(a.length);
+      for (let i=0;i<a.length;i+=3) { v[i]=a[i]/10; v[i+1]=a[i+1]/100; v[i+2]=a[i+2]/10; n[i+1]=1; }
+      const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(v,3)); geo.setAttribute('normal',new THREE.BufferAttribute(n,3));
+      geo.setIndex(sira); const m=new THREE.Mesh(geo,malzeme[ad]); m.userData.keep=true; m.receiveShadow=true; g.add(m);
+    }
+    root.add(g);
+  };
+  const roads=createRoads(THREE, gobekler), bld=createBuildings(THREE), binalar=new Map(), root=new THREE.Group(), evGrup=new THREE.Group();
   let rings=null, fol=null;
   const tumEvler=()=>[...binalar.values()].flatMap(b=>b.list);
   const degisti=()=>{ if (rings) { rings.yenile(); fol.yenile(tumEvler()); } };
   const bekleyenEv=[];                       // yükseklik hazır olunca kurulacak binalar
   // evin kenarları boyunca 4 m'de bir bak: hiçbir noktası yola / kaldırıma girmesin
   const yolda=b=>{
-    const c=Math.cos(b.yaw), s=Math.sin(b.yaw), nx=Math.max(1,Math.ceil(b.width/4)), nz=Math.max(1,Math.ceil(b.depth/4));
+    const m=roads.nearest(b.x,b.z,40), pay=m.urban?2.6:1;   // yoldan uzaktaki ev tek bakışta geçer
+    if (m.d < m.w/2+pay) return true;
+    if (m.d > Math.hypot(b.width,b.depth)/2+10) return false;
+    const c=Math.cos(b.yaw), s=Math.sin(b.yaw), nx=Math.max(1,Math.ceil(b.width/6)), nz=Math.max(1,Math.ceil(b.depth/6));
     for (let i=0;i<=nx;i++) for (let j=0;j<=nz;j++) {
+      if (i && i<nx && j && j<nz) continue;        // yalnız kenarlar
       const u=(i/nx-.5)*b.width, v=(j/nz-.5)*b.depth, q=roads.nearest(b.x+u*c+v*s, b.z-u*s+v*c, 20);
       if (q.d < q.w/2+(q.urban?2.6:1)) return true;
     }
@@ -38,8 +68,8 @@ export async function createKozanWorld(THREE, { renderer, scene, camera, mobile=
     // telefonda karo başına en büyük 700 bina
     const list=mobile && tum.length>700 ? [...tum].sort((a,b)=>b.width*b.depth-a.width*a.depth).slice(0,700) : tum; const g=bld.build(list, rings); evGrup.add(g); binalar.set(k,{list,g}); };
   const karolar=await createKarolar(base+'full/', mobile, {
-    ekle(k,v){ roads.add(k,v.roads,v.buildings); if (rings) { evKur(k,v.buildings); komsuDuzelt(k); degisti(); } else bekleyenEv.push([k,v.buildings]); },
-    sil(k){ roads.remove(k); const b=binalar.get(k); if (b) { evGrup.remove(b.g); bld.free(b.g); binalar.delete(k); } degisti(); }
+    ekle(k,v){ roads.add(k,v.roads,v.buildings,yuzeyli.has(k)); if (yuzeyli.has(k)) yuzeyEkle(k); if (rings) { evKur(k,v.buildings); komsuDuzelt(k); degisti(); } else bekleyenEv.push([k,v.buildings]); },
+    sil(k){ const y=yuzeyler.get(k); if (y) { root.remove(y); y.children.forEach(m=>m.geometry.dispose()); yuzeyler.delete(k); } roads.remove(k); const b=binalar.get(k); if (b) { evGrup.remove(b.g); bld.free(b.g); binalar.delete(k); } degisti(); }
   });
   // başlangıç yeri: ?yer=Göller gibi (yoksa harita merkezi)
   const ara=(typeof location!=='undefined' && new URLSearchParams(location.search).get('yer')||'').toLocaleLowerCase('tr');

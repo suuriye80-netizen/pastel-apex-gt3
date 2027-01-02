@@ -8,7 +8,7 @@ const ANA = /^(motorway|trunk|primary|secondary|tertiary)/;
 // Virajları yumuşat: uçlar ve kavşak noktaları sabit kalır, bağlantılar kopmaz.
 // Aynı tipte iki yol uç uca geliyorsa (kavşak değilse) tek yol yapılır, ek yeri de yuvarlanabilsin.
 const nokta=p=>Math.round(p[0]/2)+','+Math.round(p[2]/2);
-function birlestir(list) {
+export function birlestir(list) {
   const say=new Map();                          // her noktaya kaç yol kolu değiyor
   for (const r of list) r.points.forEach((p,i)=>{ const k=nokta(p); say.set(k,(say.get(k)||0)+(i===0||i===r.points.length-1?1:2)); });
   const yollar=list.map(r=>({ ...r, points:r.points.slice() }));
@@ -33,7 +33,7 @@ function sikla(p) {
   return s;
 }
 const SAPMA=5;                                  // yumuşatılan yol gerçek yerinden en çok bu kadar (m) kayar
-function yumusat(list) {
+export function yumusat(list) {
   const uc=new Map(), h=(x,z)=>Math.round(x/2)+','+Math.round(z/2);
   list.forEach((r,n)=>{ for (const p of [r.points[0], r.points[r.points.length-1]]) uc.set(h(p[0],p[2]), n); });
   return list.map((r,n)=>{
@@ -53,7 +53,13 @@ function yumusat(list) {
   });
 }
 
-export function createRoads(THREE) {
+export function createRoads(THREE, gobekler = []) {
+  const kapali = new Map();                  // karo -> kavşak daireleri (kaldırım çizilmez)
+  const dairede=(x,z)=>{ const l=kapali.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));   // yalnız o hücredeki daireler
+    return !!l && l.some(c=>(x-c.x)**2+(z-c.z)**2<c.r*c.r); };
+  const daireEkle=(id,x,z,r)=>{ for (let i=Math.floor((x-r)/CELL);i<=Math.floor((x+r)/CELL);i++) for (let j=Math.floor((z-r)/CELL);j<=Math.floor((z+r)/CELL);j++) {
+    const k=key(i,j); if (!kapali.has(k)) kapali.set(k,[]); kapali.get(k).push({id,x,z,r}); } };
+  for (const [x,z,r] of gobekler) daireEkle(null,x,z,r+4.2);
   const hashMap = new Map(), paths = [], tiles = new Map(), near = { d:0, y:0, w:0, urban:false };
   const group = new THREE.Group(); let surum = 0, sayac = 0;
   function nearest(x, z, R = 64) {              // dönen nesne paylaşımlı; uzak hücreler atlanır
@@ -91,9 +97,63 @@ export function createRoads(THREE) {
     toprak: mk(doku('#8a7454')), banket: mk(doku('#77764f')),
     eski: mk(doku('#55544f', cizgi)), eskiBanket: mk(doku('#77684c')),
     kaldirim: mk(doku('#a9a59c', x=>{ x.fillStyle='rgba(0,0,0,.22)'; for (let i=0;i<256;i+=32) { x.fillRect(0,i,256,2); x.fillRect(i,0,2,256); } })),
-    bordur: mk(doku('#d2d0ca'))
+    bordur: mk(doku('#d2d0ca')), kavsak: mk(doku('#5b5c60'), -4), ada: mk(doku('#5f7d45'))
   };
-  function add(id, list, evler = []) {
+  Object.values(M).forEach(m=>m.map.wrapS=THREE.RepeatWrapping);
+  // 3+ kollu her kavşağa yuvarlak köşeli tek parça asfalt
+  function kavsaklar(id, tekil, yeni, buf) {
+    const izgara=new Map();                     // yol noktaları 4 m'lik hücrelerde: her kavşak yalnız çevresine bakar
+    for (const yol of yeni) yol.pts.forEach((q,i)=>{ const k=key(Math.floor(q.x/4),Math.floor(q.z/4)); if (!izgara.has(k)) izgara.set(k,[]); izgara.get(k).push([yol,i]); });
+    const say=new Map();
+    for (const r of tekil) r.points.forEach((p,i)=>{ const k=nokta(p), o=say.get(k)||{p,n:0}; o.n+=(i===0||i===r.points.length-1)?1:2; say.set(k,o); });
+    for (const { p:[x,y,z], n } of say.values()) {
+      if (n<3 || gobekler.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+6)) continue;
+      const kol=[]; let sira=0;
+      const yakin=new Map();
+      for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++) for (const [yol,i] of izgara.get(key(Math.floor(x/4)+a,Math.floor(z/4)+b))||[]) {
+        const d=Math.hypot(yol.pts[i].x-x,yol.pts[i].z-z), e=yakin.get(yol);
+        if (d<1.5 && (!e || d<e.d)) yakin.set(yol,{i,d}); }
+      for (const [yol,{i}] of yakin) {
+        sira=Math.max(sira,SIRA[yol.tip]??2);
+        for (const yon of [-1,1]) {
+          let j=i; while (yol.pts[j+yon] && Math.hypot(yol.pts[j].x-x,yol.pts[j].z-z)<yol.w/2+4) j+=yon;
+          const q=yol.pts[j], l=Math.hypot(q.x-x,q.z-z); if (l<3) continue;
+          kol.push({ q, h:yol.w/2, dx:(q.x-x)/l, dz:(q.z-z)/l, l });
+        }
+      }
+      if (kol.length<3 || !sira) continue;
+      kol.sort((a,b)=>Math.atan2(a.dz,a.dx)-Math.atan2(b.dz,b.dx));
+      const kenar=[];
+      kol.forEach((a,i)=>{
+        const b=kol[(i+1)%kol.length];
+        const R=[a.q.x+a.dz*a.h, a.q.y, a.q.z-a.dx*a.h], L=[a.q.x-a.dz*a.h, a.q.y, a.q.z+a.dx*a.h], S=[b.q.x+b.dz*b.h, b.q.y, b.q.z-b.dx*b.h];
+        kenar.push(R,L);
+        const cr=a.dx*b.dz-a.dz*b.dx; if (Math.abs(cr)<.2) return;
+        const t=((L[0]-S[0])*b.dz-(L[2]-S[2])*b.dx)/cr; if (t<0 || t>a.l+4) return;
+        const C=[L[0]-a.dx*t, y, L[2]-a.dz*t];
+        for (let s=1;s<6;s++) { const u=s/6; kenar.push([0,1,2].map(k=>(1-u)*(1-u)*L[k]+2*u*(1-u)*C[k]+u*u*S[k])); }
+      });
+      const { v, uv, c, idx }=buf.get(M.kavsak), ilk=v.length/3;
+      for (const [a,b,d] of [[x,y,z],...kenar]) { v.push(a,b+.09,d); uv.push(a/8,d/8); c.push(1,1,1); }
+      for (let i=0;i<kenar.length;i++) idx.push(ilk, ilk+1+(i+1)%kenar.length, ilk+1+i);   // yüz yukarı
+      daireEkle(id,x,z,Math.max(...kol.map(a=>a.h))+3);
+    }
+  }
+  // göbek: halka asfalt, bordür ve ortada yeşil ada
+  function gobekCiz(id, buf) {
+    for (const [cx,cz,r] of gobekler) {
+      if (Math.floor(cx/2048)+'_'+Math.floor(cz/2048)!==id) continue;
+      const ic=Math.max(2.5,r-4), dis=r+4.2, N=48, y=(nearest(cx+r,cz,30).y+nearest(cx-r,cz,30).y)/2;
+      const halka=(mat,r0,y0,r1,y1)=>{ const { v, uv, c, idx }=buf.get(mat), ilk=v.length/3;
+        for (let i=0;i<=N;i++) { const a=i/N*Math.PI*2, co=Math.cos(a), si=Math.sin(a);
+          v.push(cx+co*r0,y+y0,cz+si*r0, cx+co*r1,y+y1,cz+si*r1); uv.push(0,i*r1/60, 1,i*r1/60); c.push(1,1,1,1,1,1);
+          if (i) { const k=ilk+2*i; r0===r1 ? idx.push(k-2,k-1,k, k,k-1,k+1) : idx.push(k-2,k,k-1, k,k+1,k-1); } } };
+      halka(M.kavsak,ic,.12,dis,.12);
+      halka(M.bordur,ic,.12,ic,.35); halka(M.bordur,ic-.4,.35,ic,.35);
+      halka(M.ada,0,.6,ic-.4,.35);
+    }
+  }
+  function add(id, list, evler = [], hazirYuzey = false) {
     const own = { paths: [], cells: new Set(), meshes: [] };
     const sayi=new Map();                       // bina yoğunluğu: şehir içi tespiti
     for (const b of evler) { const k=key(Math.floor(b.x/CELL),Math.floor(b.z/CELL)); sayi.set(k,(sayi.get(k)||0)+1); }
@@ -120,6 +180,8 @@ export function createRoads(THREE) {
       });
     });
     const buf=new Map(Object.values(M).map(m=>[m,{v:[],uv:[],c:[],idx:[]}]));
+    if (hazirYuzey) { for (let i=yeni.length-1;i>=0;i--) if (yeni[i].urban) yeni.splice(i,1); }   // şehir yüzeyi dosyadan, köy yolu aşağıda çizilir
+    else kavsaklar(id, tekil, yeni, buf); gobekCiz(id, buf);
     for (const { pts, w, tip, urban, no } of yeni) {
       const yuk=.04+(SIRA[tip]??2)*.007+(no%4)*.0015, h=w/2;
       // [iç uzaklık, iç yükseklik, dış uzaklık, dış yükseklik, malzeme, asfalt mı, dış gölge]
@@ -132,7 +194,7 @@ export function createRoads(THREE) {
       // her noktada kaldırım/banket açık mı; durum değişen ve kıvrılan noktalar korunur
       const acikMi=serit.map(([o0,,o1,,,asfalt])=>asfalt ? null : pts.map((p,i)=>{
         const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)], l=Math.hypot(b.x-a.x,b.z-a.z)||1, nx=-(b.z-a.z)/l, nz=(b.x-a.x)/l;
-        return !(ustunde(p.x+nx*o0,p.z+nz*o0,no) || ustunde(p.x+nx*o1,p.z+nz*o1,no)); }));
+        return !(dairede(p.x+nx*o0,p.z+nz*o0) || ustunde(p.x+nx*o0,p.z+nz*o0,no) || ustunde(p.x+nx*o1,p.z+nz*o1,no)); }));
       const al=[0]; let son=0;
       for (let i=1;i<pts.length;i++) {
         let tut = i===pts.length-1 || i-son>=12 || acikMi.some(f=>f && (f[i]!==f[i-1] || f[i]!==f[i+1]));
@@ -179,7 +241,7 @@ export function createRoads(THREE) {
     for (const k of own.cells) { const a = hashMap.get(k).filter(p => p.id !== id); a.length ? hashMap.set(k, a) : hashMap.delete(k); }
     for (const p of own.paths) paths.splice(paths.indexOf(p), 1);
     for (const m of own.meshes) { group.remove(m); m.geometry.dispose(); }
-    tiles.delete(id); surum++;
+    tiles.delete(id); for (const [k,l] of kapali) { const a=l.filter(c=>c.id!==id); a.length ? kapali.set(k,a) : kapali.delete(k); } surum++;
   }
   function dispose() { [...tiles.keys()].forEach(remove); Object.values(M).forEach(m=>{m.map.dispose(); m.dispose();}); }
   return { nearest, add, remove, dispose, paths, group, get surum() { return surum; }, eski:M.eski, eskiBanket:M.eskiBanket };

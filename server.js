@@ -28,8 +28,12 @@ const server = http.createServer((req, res) => {
     const file = path.join(__dirname, url);
     if (fs.existsSync(file)) {
       const type = { '.js': 'application/javascript', '.json': 'application/json', '.bin': 'application/octet-stream' };
-      res.writeHead(200, { 'Content-Type': type[path.extname(file).toLowerCase()] });
-      fs.createReadStream(file).pipe(res);
+      const bas = { 'Content-Type': type[path.extname(file).toLowerCase()] };
+      const sikistir = /\.json$/i.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');   // veri 4-5 kat küçük gider
+      if (sikistir) bas['Content-Encoding'] = 'gzip';
+      res.writeHead(200, bas);
+      const akis = fs.createReadStream(file);
+      (sikistir ? akis.pipe(require('zlib').createGzip()) : akis).pipe(res);
       return;
     }
   }
