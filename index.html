@@ -824,6 +824,7 @@ requestAnimationFrame(loop);
 <script src="passat-model.js"></script>
 <script src="porsche-model.js"></script>
 <script src="polo-model.js"></script>
+<script src="tiguan-model.js"></script>
 <script src="viraj-blur.js"></script>
 <script src="direksiyon.js"></script>
 <script>
@@ -840,7 +841,8 @@ const CARS=[
  {n:'Passat 2.0 TDI DSG 4Motion',s:'200 HP, 7 ileri DSG, dört çeker',M:1700,IZ:2900,T:362,B:39000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,DF:0,DR:.28,A:1.294,B2:1.506,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]},
  {n:'Elantra N',s:'280 HP, 8 ileri DCT, önden çekiş',M:1460,IZ:2350,T:340,B:39000,FD:1,R:6800,I:850,L:3500,NG:8,FWD:true,D:false,MU:.72,DF:.3,DR:.41,A:1.18,B2:1.54,SH:.07,GR:[-13,13.5,9,6.6,5.1,4.1,3.4,2.85,2.4]},
  {n:'Egea 1.3 MultiJet',s:'95 HP dizel, 5 ileri manuel, önden çekiş',M:1335,IZ:2050,T:200,B:29000,FD:1,R:4800,I:850,L:1800,NG:5,FWD:true,D:true,MU:.58,DF:0,DR:.39,A:1.1,B2:1.538,SH:.4,GR:[-14.99,16.38,8.58,5.54,3.94,2.94]},
- {n:'Polo R WRC',s:'315 HP ralli, 6 ileri sıralı, dört çeker',M:1200,IZ:1600,T:425,B:40000,FD:1,R:7000,I:1500,L:4500,NG:6,FWD:false,AWD:true,D:false,MU:.85,OFF:.95,DF:.9,DR:.5,A:1.182,B2:1.228,SH:.06,GR:[-14,14,10,7.8,6.3,5.2,4.35]}];
+ {n:'Polo R WRC',s:'315 HP ralli, 6 ileri sıralı, dört çeker',M:1200,IZ:1600,T:425,B:40000,FD:1,R:7000,I:1500,L:4500,NG:6,FWD:false,AWD:true,D:false,MU:.85,OFF:.95,DF:.9,DR:.5,A:1.182,B2:1.228,SH:.06,GR:[-14,14,10,7.8,6.3,5.2,4.35]},
+ {n:'Tiguan 2.0 TDI 4Motion',s:'200 HP, 7 ileri DSG, dört çeker SUV',M:1780,IZ:3100,T:362,B:40000,FD:1,R:4700,I:830,L:2000,NG:7,FWD:false,AWD:true,D:true,MU:.6,OFF:.95,DF:0,DR:.35,A:1.464,B2:1.377,SH:.07,GR:[-14,15,9.6,6.6,4.8,3.65,2.85,2.3]}];
 const GR0=GR.slice();
 const COL=[0xf5f0e8,0xff8a80,0x76b4bd,0xf6c177,0xb39ddb,0x2b303a];
 let car=load('car',0),col=load('col',0),CAP=load('cap',0);
@@ -880,7 +882,7 @@ function sedan(data,color,g,lite){
  if(!lamp)lamp=new THREE.Object3D(),lamp.material=mats[5];
  return {wheels:ws,lights:[lamp,lamp]}}
 function closed(type,color,body,lite){
- const D=[0,typeof PO!='undefined'&&PO,0,typeof FM!='undefined'&&FM,typeof CM!='undefined'&&CM,typeof EM!='undefined'&&EM,typeof PM!='undefined'&&PM,typeof EN!='undefined'&&EN,typeof EG!='undefined'&&EG,typeof PL!='undefined'&&PL][type];
+ const D=[0,typeof PO!='undefined'&&PO,0,typeof FM!='undefined'&&FM,typeof CM!='undefined'&&CM,typeof EM!='undefined'&&EM,typeof PM!='undefined'&&PM,typeof EN!='undefined'&&EN,typeof EG!='undefined'&&EG,typeof PL!='undefined'&&PL,typeof TM!='undefined'&&TM][type];
  if(D)return sedan(D,color,body,lite); // model dosyası yoksa basit gövde
  const r=F1(body,color,C.acc,C.acc2,lite);
  body.children.filter(o=>o.isMesh&&!r.lights.includes(o)).forEach(o=>{body.remove(o);o.geometry.dispose()});
@@ -909,7 +911,7 @@ function restart(){
 // Menüdeyken fizik durur, kamera arabanın etrafında döner
 const ph=physics;physics=dt=>{if(!G.menu)ph(dt)};
 const vis=visuals;visuals=function(dt){vis(dt);if(!G.menu&&(car===1||car>=3)&&G.cam>0){const h=G.cam===1;
- camera.position.copy(carRoot.localToWorld(_v.set(0,h?1.85:1.3,h?.3:-1.1)));camera.lookAt(carRoot.localToWorld(_v.set(0,.8,-14)))}if(!G.menu)return;
+ camera.position.copy(carRoot.localToWorld(_v.set(0,h?1.85:(car===10?1.45:1.3),h?.3:-1.1)));camera.lookAt(carRoot.localToWorld(_v.set(0,.8,-14)))}if(!G.menu)return;
  const t=performance.now()*.00025,wide=innerWidth>innerHeight;
  camera.position.set(P.x+Math.sin(t)*7,P.y+2.6,P.z+Math.cos(t)*7);camera.lookAt(P.x,P.y+(wide?.6:-1.2),P.z);
  if(wide)camera.rotateY(.28)};
